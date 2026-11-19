@@ -1,0 +1,117 @@
+# 💻 Local Development & Testing Environment
+
+This guide instructs developers how to configure, run, and test **`tradingbot-dashboard`** on a local development workstation.
+
+---
+
+## 🛠️ Prerequisites
+
+- **Python 3.11+** installed (`python3 --version`)
+- **Git**
+- Google Cloud SDK (`gcloud`) installed if connecting to live Firestore
+
+---
+
+## 🚀 Setup Steps
+
+### 1. Clone Repository & Navigate
+```bash
+git clone https://github.com/PowerStreamCoder/tradingbot-dashboard.git
+cd tradingbot-dashboard
+```
+
+### 2. Create Virtual Environment
+```bash
+python3.11 -m venv venv
+source venv/bin/activate
+```
+
+### 3. Install Dependencies
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+---
+
+## ⚙️ Environment Configuration (`.env`)
+
+Copy the sample environment file and configure local parameters:
+
+```bash
+cp .env.example .env
+```
+
+### Key Local Settings in `.env`:
+```ini
+# Port binding
+PORT=8080
+
+# Firestore Configuration
+# Set to GCP project ID for live cloud data, or leave empty for mock data
+FIRESTORE_PROJECT_ID=project-dfe26779-9849-4c97-9b6
+
+# Bot Control Proxy URL (Points to VM or local mock service)
+BOT_CONTROL_API_URL=http://localhost:8000
+BOT_CONTROL_API_KEY=local_dev_secret_key
+
+# Master Access Secret for Web UI Bypass
+DASHBOARD_ACCESS_SECRET=devpass123
+```
+
+> [!NOTE]
+> If you do not have active Google Cloud Application Default Credentials (ADC) configured locally, run:
+> ```bash
+> gcloud auth application-default login
+> ```
+
+---
+
+## 🏃 Running the Local Server
+
+Launch the development server with live reload:
+
+```bash
+python main.py
+# Or directly via uvicorn
+uvicorn main:app --reload --host 0.0.0.0 --port 8080
+```
+
+1. Open your browser to: **`http://localhost:8080`**
+2. Enter today's rolling access code (`ddmmyy`) or your `DASHBOARD_ACCESS_SECRET` (`devpass123`).
+3. You will enter the live or mock dashboard.
+
+---
+
+## 🧪 Running the Test Suite (`pytest`)
+
+The dashboard features unit and integration tests covering routes, bot control proxies, position closing logic, and performance calculations:
+
+```bash
+# Run all tests with verbose output
+pytest tests/ -v
+
+# Run API endpoint tests only
+pytest tests/test_api.py -v
+
+# Run bot control and position closure tests
+pytest tests/test_bot_control.py tests/test_close_position.py -v
+
+# Run with test coverage report
+pytest --cov=. --cov-report=term-missing
+```
+
+---
+
+## 🪲 Developer Debugging Tips
+
+1. **Inspecting Route Endpoints**:
+   - Access the automated OpenAPI documentation at: `http://localhost:8080/docs`
+   - Access the alternative Redoc documentation at: `http://localhost:8080/redoc`
+2. **DOM Caching**:
+   - If UI elements do not update after modifying templates or JS, open browser DevTools, right-click the Refresh button, and select **"Empty Cache and Hard Reload"**.
+3. **Chart Diagnostics**:
+   - Candlestick and SMA calculations log diagnostics to the browser console. Open DevTools (F12) -> Console to inspect raw bar feeds.
+
+---
+*Next: Review common incidents and troubleshooting steps in [[Incident-Diagnostics-and-FAQ]].*
