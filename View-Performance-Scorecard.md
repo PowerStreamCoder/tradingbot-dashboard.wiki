@@ -33,10 +33,12 @@ The scorecard computes a composite **0–100 numerical score** mapped to an inst
 
 | Pillar | Weight | Key Measured Metrics | What It Evaluates |
 |:---|:---|:---|:---|
-| **1. Execution Quality & Integrity** | 30% | Fill confirmation rate, broker reconciliation rate, slippage distribution, execution latency | Order routing fidelity and broker execution efficiency. |
-| **2. Risk-Adjusted Returns** | 30% | Sharpe Ratio, Sortino Ratio, Calmar Ratio, Max Drawdown | Return generated per unit of downside volatility. |
-| **3. Strategy Robustness** | 25% | Profit Factor, Expectancy, Win/Loss Ratio, Tail-risk skewness | Reliability and statistical consistency across market regimes. |
-| **4. Benchmark & Factor Context** | 15% | SEC Rule 605 comparison, Barclay CTA benchmark, Fama-French beta | Alpha generation relative to systematic equity market factors. |
+| **1. Execution Quality** | 25% | Fill confirmation rate, broker reconciliation rate, measured slippage / cost drag, execution latency | Order routing fidelity and broker execution efficiency. |
+| **2. Risk-Adjusted Alpha** | 25% | Sharpe Ratio, Sortino Ratio, Calmar Ratio, Max Drawdown | Return generated per unit of downside volatility. |
+| **3. Expectancy & Edge** | 25% | Profit Factor, Expectancy, Win Rate, Payoff Ratio | Reliability and statistical consistency across trades. |
+| **4. Capital Preservation** | 25% | Max Drawdown vs buy-and-hold benchmark, drawdown reduction % | Downside protection relative to the selected benchmark. |
+
+All four pillars carry **equal 25% weight** in both the per-bot table and the overall scorecard (`services/performance_engine.py`). A pillar whose inputs cannot be measured is excluded and the remaining weights are renormalized — it is never silently scored as zero. Public/SEC and CTA benchmark comparisons are shown alongside the pillars as reference context; they are not a separate weighted pillar.
 
 ---
 
