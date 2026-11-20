@@ -46,7 +46,7 @@ The opening 30 minutes experience peak spread widening, order imbalances, and he
 2. **Regime Identification**:
    - Check the **Regime Indicator** on the Fleet Overview:
      - **BULL**: Fast SMA (5) > Medium SMA (20) > Trend SMA (200). Normal long trend-following entries permitted.
-     - **NEUTRAL**: Mixed moving averages. Entries permitted if `use_neutral_regime_entries=true` is enabled for the symbol.
+     - **NEUTRAL**: Mixed moving averages. Entries are evaluated by the runtime indicator gate (`RegimeFilter`); there is no include/exclude switch (D7 #503).
      - **BEAR**: Moving averages sloping downward. New long entries blocked; existing positions managed by trailing stops.
 3. **Bucket Progression**:
    - Monitor the **Bucket Matrix** on `/bot-focus`. As trends develop, verify that bots stage entries across designated capital tranches rather than entering full size at once.
