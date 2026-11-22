@@ -29,9 +29,9 @@ The dashboard vendors an exact copy of `tradingbot-bots/trading/market_hours.py`
 A critical safety finding occurred when manual orders submitted during off-hours lingered in broker order books and executed into illiquid market openings with extreme slippage.
 
 ### Safeguard Implementation:
-Whenever a manual order is submitted via `POST /api/create-position` or `POST /api/close-position`:
+Whenever a manual order is submitted through the Cloud Run Dashboard via `POST /api/create-position` or `POST /api/close-position`:
 1. The endpoint inspects the target symbol's resolved market schedule via `market_hours.py`.
-2. If the current time is outside the allowed session, the server **immediately aborts the request** with `HTTP 409 Conflict`:
+2. If the current time is outside the allowed session, the dashboard server **immediately aborts the request** with `HTTP 409 Conflict` (D16):
 
 ```json
 {
@@ -42,6 +42,8 @@ Whenever a manual order is submitted via `POST /api/create-position` or `POST /a
   "next_open": "2026-11-20T09:30:00-05:00"
 }
 ```
+
+> **Note on Engine vs Dashboard Safeguards**: The HTTP 409 gate is enforced at the dashboard web application layer for operator UI actions. In the automated trading engine on the VM, order routing outside Regular Trading Hours is independently rejected by `ExecutionManager` enforcing `INV_RTH_ORDER_ROUTING`.
 
 ---
 
@@ -73,10 +75,12 @@ If `bucket_group` or `bucket_id` is missing or mismatched against live Firestore
 ## 💰 Capital-Gated Allocation Barriers
 
 To protect against runaway position sizing:
-- **Max Capital Cap**: Each bot is configured with a strict `max_capital` limit in `bots.json`.
-- **Pre-Order Validation**: Before `POST /api/create-position` dispatches an order to the VM, the dashboard verifies:
+- **Dashboard Pre-Order Validation**: Before `POST /api/create-position` dispatches a manual order to the VM, the dashboard verifies:
   $$\text{Existing Position Value} + \text{New Order Value} \le \text{Max Capital}$$
-- If the new order exceeds the cap, the order is blocked with a validation error.
+  If the manual order exceeds the configured cap, the order is blocked with a validation error.
+- **Core Engine Sizing Safeguard**: In the core trading engine, position sizing is strictly bounded by `position_max_capital` (defined in bot profiles and JSON configs). During order preparation in `BasePaperTrader`, share sizing is automatically capped:
+  $$\text{Quantity} = \min\left(\text{Target Quantity},\ \left\lfloor\frac{\text{position\_max\_capital}}{\text{Current Price}}\right\rfloor\right)$$
+  Preventing unintended capital exposure without relying on phantom top-level schema fields.
 
 ---
 *Next: Learn how secrets and credentials are managed in [[Security-and-Auth]].*

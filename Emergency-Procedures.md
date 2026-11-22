@@ -89,22 +89,27 @@ If `is_flat` is `false`, log into the Interactive Brokers Trader Workstation (TW
 
 If the entire trading environment must be halted (e.g. system-wide pricing glitch, Google Cloud outage, or geopolitical black swan event):
 
-### Dashboard Execution:
-1. Navigate to the **Fleet Overview** (`/`).
-2. In the top-right administrative menu, click **`HALT FLEET`**.
-3. Confirm the global kill switch.
+### Dashboard / Bot Control API Execution:
+1. Trigger the global stop via the Bot Control API endpoint (`POST /stop-bots`):
+   ```bash
+   curl -X POST "http://<vm-internal-ip>:5001/stop-bots" \
+     -H "X-API-Key: $BOT_CONTROL_API_KEY"
+   ```
+2. Individual bots can also be disabled or emergency-flattened via the Bot Control API:
+   - Disable bot: `POST /api/bot-control/bots/<bot_name>/disable`
+   - Emergency flatten & demote: `POST /api/bot-control/bots/<bot_name>/emergency-flatten-and-demote`
 
 ### CLI Execution via Google Cloud VM:
-If Cloud Run is down, SSH directly into the trading VM:
+If Cloud Run or the API is unreachable, SSH directly into the trading VM:
 
 ```bash
 gcloud compute ssh tradingbot-vm --zone=us-central1-a --project=project-dfe26779-9849-4c97-9b6
 
-# Immediately stop all trading bot systemd services
-sudo systemctl stop "tradingbot-*.service"
+# Immediately stop the trading bot manager systemd service
+sudo systemctl stop trading-bot-manager.service
 
-# Verify all services are inactive
-sudo systemctl status "tradingbot-*.service"
+# Verify the service is inactive
+sudo systemctl status trading-bot-manager.service
 ```
 
 ---
