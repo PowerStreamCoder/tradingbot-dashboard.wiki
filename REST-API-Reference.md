@@ -57,7 +57,9 @@ Streams live logs from Firestore.
 ### `GET /api/engine-performance`
 Executes the institutional evaluation engine (`services/performance_engine.py`).
 - **Response Model**: `EnginePerformanceResponse`
+- **Query Params**: `period` (default `YTD`), `bot` (default `ALL`), `mode` (`all`/`paper`/`live`), `benchmark` (default `SPY`), `force` (bypass caches), `include_manual` (default `false`).
 - **Fields**: Composite score, letter grade (`A+` to `D`), execution quality metrics, Sharpe, Sortino, Calmar, SEC Rule 605 benchmarks, bot attribution table, and prioritized improvement levers.
+- **Manual-trigger exclusion**: operator verification/trial trades — manual dashboard entries and manual closures — are excluded from all statistics by default and reported as `manual_trades_excluded` / `manual_trades_excluded_pnl`. Set `include_manual=true` to restore them. Trade History and P&L endpoints are unaffected.
 
 ### `GET /api/pnl-statement`
 Generates an institutional P&L portfolio statement.
