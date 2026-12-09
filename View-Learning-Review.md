@@ -6,17 +6,22 @@ The **Learning Review** interface (`/learning-review`) lets operators evaluate, 
 
 ## 🔬 Learning Engine Architecture
 
-```
-Daily fills + exit telemetry (engine trades only)
-        │
-        ▼
-Nightly Learning Engine (23:00 ET)
-  • Canonical all-legs P&L per position
-  • Regime/volatility parameter analysis
-  • Auditor findings MERGED only if still open/recurring
-        │
-        ▼
-learning_candidates (Firestore)  ──►  /learning-review
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart TD
+    A["📥 Daily fills + exit telemetry<br/>engine trades only"] --> B["🧠 Nightly Learning Engine (23:00 ET)<br/>canonical all-legs P&L · regime analysis<br/>auditor findings merged only if open/recurring"]
+    B --> C[("🗄️ learning_candidates (Firestore)")]
+    C --> D["🧑‍⚖️ /learning-review<br/>approve · modify · reject · archive"]
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class A cloud
+    class B engine
+    class C store
+    class D warn
 ```
 
 ### Routing rules (learned the hard way, #500)

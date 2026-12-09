@@ -6,14 +6,12 @@ This guide provides authoritative procedures for halting trading, executing emer
 
 ## ⚡ Emergency Action Matrix
 
-```
-Severity Level                Trigger Condition                             Immediate Action
-─────────────────────────────────────────────────────────────────────────────────────────────
-Level 1: Symbol Pause         Errant signals, news halt, data spike         Pause Bot Entries
-Level 2: Flatten & Demote     Broker desync, catastrophic drawdown         Emergency Flatten
-Level 3: Fleet Stop           VM instability, macro flash crash, systemic   Stop All Bots
-Level 4: Broker Hard Kill     API unresponsive, runaway order loop          IB Gateway Kill
-```
+| 🚨 Level | Trigger condition | Immediate action |
+|:--|:--|:--|
+| **1 · Symbol Pause** | Errant signals, news halt, data spike | ⏸️ Pause bot entries |
+| **2 · Flatten & Demote** | Broker desync, catastrophic drawdown | 💥 Emergency flatten |
+| **3 · Fleet Stop** | VM instability, macro flash crash, systemic event | 🛑 Cancel-all → flatten-all (restart-proof) |
+| **4 · Broker Hard Kill** | API unresponsive, runaway order loop | 🔌 IB Gateway kill |
 
 ---
 
@@ -39,19 +37,19 @@ Use this when an active bot must be liquidated immediately, removing all market 
 3. Click the red button: **`🚨 Emergency Flatten & Demote`**.
 4. A double-confirmation modal will appear warning of immediate market liquidation. Confirm the action.
 
-```
-┌────────────────────────────────────────────────────────┐
-│  ⚠️ CONFIRM EMERGENCY FLATTEN & DEMOTE                 │
-│                                                        │
-│  This will:                                            │
-│  1. Immediately submit MARKET SELL orders for NVDA.    │
-│  2. Close any open covered call contracts.             │
-│  3. Demote NVDA profile to PAPER / DISABLED mode.      │
-│                                                        │
-│  Type 'FLATTEN' to confirm: [ FLATTEN ]                │
-│                                                        │
-│             [ CANCEL ]   [ CONFIRM FLATTEN ]           │
-└────────────────────────────────────────────────────────┘
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart LR
+    M1["1️⃣ MARKET SELL<br/>all NVDA shares submitted"] --> M2["2️⃣ Close open<br/>covered-call contracts"] --> M3["3️⃣ Demote to PAPER / DISABLED<br/>locked against new entries"] --> M4["⌨️ Type FLATTEN<br/>to confirm"]
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class M1,M2 danger
+    class M3 warn
+    class M4 engine
 ```
 
 ### Method B: Via CLI / API (If Web UI Is Unavailable)

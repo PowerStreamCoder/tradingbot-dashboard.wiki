@@ -9,6 +9,7 @@ This document details the software architecture, concurrency model, and frontend
 The dashboard is engineered as a stateless, high-performance web service deployed on **Google Cloud Run**:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 graph TD
     subgraph Browser["Operator Browser (Desktop)"]
         UI["Vanilla JS + Jinja2 Templates"]

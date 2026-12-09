@@ -21,14 +21,28 @@ The performance engine (`services/performance_engine.py`) operates under strict 
 
 The scorecard computes a composite **0–100 numerical score** mapped to an institutional letter grade (**A+** through **D**):
 
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart LR
+    subgraph Score["🏆 Overall fleet rating — A− · 88.4 / 100 · 142 trades"]
+        direction LR
+        P1["⚡ Execution Quality<br/>94/100 · A+"]
+        P2["📈 Risk-Adjusted Alpha<br/>86/100 · B+"]
+        P3["🎯 Strategy Robustness<br/>88/100 · A−"]
+        P4["🛡️ Capital Preservation<br/>85/100 · B+"]
+    end
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    classDef neutral fill:#21262d,stroke:#8b949e,color:#e6edf3
+    class P1 ok
+    class P2,P3 cloud
+    class P4 store
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│  OVERALL FLEET RATING:  A- (88.4 / 100)        SAMPLE SIZE: 142 TRADES │
-├────────────────────────────────────────────────────────────────────────┤
-│  [■] Execution Quality:  94/100 (A+)   [■] Risk-Adjusted:   86/100 (B+)│
-│  [■] Strategy Robustness: 88/100 (A-)  [■] Factor Neutral:  85/100 (B+)│
-└────────────────────────────────────────────────────────────────────────┘
-```
+> All four pillars carry **equal 25% weight**; a pillar that can't be measured is excluded and weights renormalize — never scored as zero.
 
 ### The Four Pillars of Evaluation
 

@@ -8,6 +8,38 @@ Google Cloud Firestore (Native Mode) is the persistence layer between the VM bot
 ---
 
 ## 📚 Collection Summary
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart LR
+    subgraph VM["🖥️ Trading VM (bots)"]
+        B["🤖 Bot runtime<br/>trades · entries · status<br/>opportunity · options"]
+    end
+    subgraph Off["🌙 Offline (tools)"]
+        T["🕵️ Auditor + learning<br/>audit_runs · findings<br/>learning_candidates"]
+    end
+    FS[("🗄️ Firestore<br/>single source of truth")]
+    subgraph Dash["☁️ Cloud Run dashboard"]
+        D["📊 Reads telemetry<br/>writes sessions · decisions<br/>audit status · controls"]
+    end
+    B --> FS
+    T --> FS
+    FS --> D
+    D -->|"X-API-Key bot control"| B
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class B engine
+    class T warn
+    class FS store
+    class D cloud
+```
+
+---
+
+
 
 ### Written by bots (VM runtime)
 

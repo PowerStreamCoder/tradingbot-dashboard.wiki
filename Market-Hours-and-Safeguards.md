@@ -10,11 +10,20 @@ The dashboard vendors an exact copy of `tradingbot-bots/trading/market_hours.py`
 
 ### Session Classifications (US Equities / Eastern Time):
 
-```
-04:00                09:30                            16:00               20:00
-  │   PRE-MARKET       │    REGULAR TRADING HOURS (RTH) │   POST-MARKET      │   CLOSED
-  ├────────────────────┼────────────────────────────────┼────────────────────┤
-  │ Restricted Orders  │ Full Algorithmic Execution     │ Close-Only Mode    │ All Orders Blocked
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart LR
+    PRE["🌆 Pre-market<br/>04:00 – 09:30<br/>restricted orders"] --> RTH["☀️ Regular hours<br/>09:30 – 16:00<br/>full execution"] --> POST["🌇 Post-market<br/>16:00 – 20:00<br/>close-only"] --> CLOSED["🌙 Closed<br/>overnight + holidays<br/>all orders blocked"]
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class PRE warn
+    class RTH ok
+    class POST cloud
+    class CLOSED danger
 ```
 
 1. **Regular Trading Hours (RTH)**: `09:30 - 16:00 EST`. Standard algorithmic trading session. All entry, exit, and option overlay operations permitted.

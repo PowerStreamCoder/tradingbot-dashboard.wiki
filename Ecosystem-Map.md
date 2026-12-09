@@ -21,6 +21,7 @@ The **TradingBots** ecosystem is an institutional multi-repository algorithmic t
 ## 🔄 End-to-End System Interactions
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 sequenceDiagram
     autonumber
     participant Systemd as VM Systemd (services)

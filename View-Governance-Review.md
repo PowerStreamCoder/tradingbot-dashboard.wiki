@@ -9,6 +9,7 @@ The **Governance Review** interface (`/governance-review`) provides transparent 
 Agents (Orchestrator, AdaptiveEntry, AdaptivePnL, AdaptiveCoveredCall, AdaptiveFeedbackEngine) propose threshold nudges; the feedback engine scores them against counterfactual outcomes and only persists writes that pass a **learned-write gate**:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
     A["Agents propose nudge"] --> B{"Write gate<br/>clamps · step · provenance<br/>CF coverage · mode/kill-switch"}
     B -- "Pass" --> D["Persist to VM-local<br/>`<symbol>.adaptive.json`"]
@@ -50,13 +51,10 @@ These roll into the [[View-Agent-Efficiency]] DEGRADED status. Legacy/open actio
 
 Sourced from `applied_changes` (dashboard view) + `adaptive_action_log` (canonical). Each record carries the **structured operator-feedback contract** (`schema_version 1.0`): before/after/delta, direction, score + sample size, CF coverage/confidence, top contributing outcomes, verdict (`helped`/`hurt`), a `why` block (`code`, `attribution_basis`, `dominant_driver`), and rollback state (`pending_verification → verified|reverted`).
 
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 📋 CLOSED-LOOP PARAMETER ADJUSTMENT LEDGER                                             │
-│ Timestamp   Symbol   Parameter           Old Val   New Val   Drift %   Agent    Reason │
-│ 10:12:45    NVDA     trailing_stop_pct   0.025     0.021     -16.0%    Feedbk   Vol-Up │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
+| 🕒 Timestamp | Symbol | Parameter | Old | New | Drift % | Agent | Reason |
+|:--|:--|:--|--:|--:|--:|:--|:--|
+| 10:12:45 | NVDA | `trailing_stop_pct` | 0.025 | 0.021 | −16.0% | Feedback | Vol ↑ |
+| 09:45:10 | IWM | `profit_target_pct` | 0.040 | 0.045 | +12.5% | PnL Agent | Momentum |
 
 ---
 

@@ -8,19 +8,16 @@ The **P&L Reporting** interface (`/pnl-reporting`) generates institutional finan
 
 Powered by `services/pnl_statement_engine.py`, the reporting engine calculates performance across rolling periods:
 
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 📊 INSTITUTIONAL PORTFOLIO STATEMENT                                  [ EXPORT CSV ]   │
-│ Period: [ Month-to-Date (MTD) ▾ ]       Dates: 2026-11-01 to 2026-11-19                │
-├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Gross Realized P&L:      +$8,450.00    Winning Trades:             64 (68.1%)          │
-│ Option Premium Captured: +$1,820.00    Losing Trades:              30 (31.9%)          │
-│ Unrealized P&L:          +$1,240.50    Profit Factor:                    2.34          │
-│ Commission & Fees:         -$148.20    Max Drawdown:                    -3.8%          │
-├────────────────────────────────────────────────────────────────────────────────────────┤
-│ NET REALIZED P&L:       +$10,121.80    SHARPE RATIO:                     2.18          │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
+| 💰 Gross realized P&L | 🧾 Option premium | 📉 Commissions | 🏁 **Net realized P&L** |
+|:--:|:--:|:--:|:--:|
+| +$8,450.00 | +$1,820.00 | −$148.20 | **+$10,121.80** |
+
+| 🌐 Unrealized P&L | 🎯 Win rate | ⚖️ Profit factor | 📉 Max drawdown | ⚡ Sharpe |
+|:--:|:--:|:--:|:--:|:--:|
+| +$1,240.50 | 68.1% (64W / 30L) | 2.34 | −3.8% | 2.18 |
+
+> [!TIP]
+> Export any statement with **[ Export CSV ]** / **[ Export JSON ]** (see § Data Export below).
 
 > [!NOTE]
 > **Manual-trade & mark-provenance rules (Dec 2026):** P&L *statements* include all trades, but the performance scorecard and agent-efficiency statistics exclude manual dashboard entries/closures by default (`include_manual=true` overrides; see [[View-Performance-Scorecard]]). Option P&L is displayed with its mark provenance (`LIVE/STALE/MODEL/UNMARKED`) — treat `MODEL` marks as estimates in statements.
@@ -56,6 +53,7 @@ Institutional alpha requires precise transaction cost analysis (TCA). The dashbo
 One of the most critical responsibilities of the reporting engine is detecting desynchronizations between internal bot records and actual Interactive Brokers balances:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
     A["Bot Trade Telemetry<br/>('trades' collection)"] --> C{"Reconciliation Engine<br/>Tolerance: ±$0.02"}
     B["IBKR Daily Flex Query<br/>(Broker Statement API)"] --> C

@@ -12,6 +12,7 @@ The **StockPicker** interface (`/stockpicker`) is an autonomous multi-symbol scr
 The StockPicker pipeline evaluates hundreds of liquid equities to surface the **Top-5 daily candidates**:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart TD
     Universe["Equity Universe (S&P 500 / Russell 2000)"] --> Filter1["Liquidity & Volatility Filter<br/>(Vol > 1.5M shares, ATR > $1.50)"]
     Filter1 --> Filter2["Technical Momentum Engine<br/>(SMA Crossover, Trend Slope, RSI)"]
@@ -39,15 +40,11 @@ To enrich pure technical price data, StockPicker leverages specialized external 
 
 The dashboard displays candidates in order of composite score:
 
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 🎯 TOP STOCKPICKS — SESSION 2026-11-19                                  [ RUN SCAN ⟳ ] │
-│ Symbol  Sector       Price    Score   Technical   Sentiment   Regime      Action       │
-│ AMD     Semis        $138.40  94.2    BULLISH     +0.78       TRENDING    [PROVISION]  │
-│ PLTR    Software     $62.10   89.5    BULLISH     +0.84       TRENDING    [PROVISION]  │
-│ UBER    Mobility     $74.20   83.1    NEUTRAL     +0.42       RANGING     [PROVISION]  │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
+| # | Symbol | Sector | Price | Score | Technical | Sentiment | Regime | Action |
+|:--:|:--|:--|--:|--:|:--|--:|:--|:--|
+| 1 | **AMD** | Semis | $138.40 | **94.2** | 🟢 BULLISH | +0.78 | TRENDING | [PROVISION] |
+| 2 | **PLTR** | Software | $62.10 | **89.5** | 🟢 BULLISH | +0.84 | TRENDING | [PROVISION] |
+| 3 | **UBER** | Mobility | $74.20 | **83.1** | 🟡 NEUTRAL | +0.42 | RANGING | [PROVISION] |
 
 ### Candidate Metrics:
 - **`Score`**: Composite suitability index ($0 - 100$) combining trend clarity, liquidity, and news sentiment.

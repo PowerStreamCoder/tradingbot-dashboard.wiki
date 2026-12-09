@@ -25,14 +25,9 @@ The pre-market window runs on a fixed automation chain — verify each link rath
 
 ### Interpreting Bot Status Tiles
 
-```
-┌─────────────────────────────────┐
-│ NVDA-SMA5-200           RUNNING │
-│ Price: $146.50         +2.14%   │
-│ Regime: BULL      Buckets: 2/5  │
-│ Unrealized P&L:        +$450.00 │
-└─────────────────────────────────┘
-```
+| 🤖 Bot | 🟢 Status | 💲 Price | 🌡️ Regime | 📦 Buckets | 📈 Unrealized P&L |
+|:--|:--|:--:|:--:|:--:|--:|
+| `NVDA-SMA5-200` | **RUNNING** | $146.50 (+2.14%) | BULL | 2/5 | +$450.00 |
 
 - **`RUNNING` (Green)**: Process is healthy, communicating with IBKR, and updating Firestore every 30 seconds.
 - **`STOPPED` (Gray)**: Bot service has intentionally stopped (e.g. market close, manual pause, or outside market hours).
@@ -63,6 +58,7 @@ The opening 30 minutes experience peak spread widening, order imbalances, and he
 Intraday supervision focuses on risk bounds, covered call overlays, and adaptive governance drift.
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart TD
     A["Intraday Check (Hourly)"] --> B{"Any Bot UNKNOWN?"}
     B -- Yes --> C["Check VM & SSH logs<br/>Restart via Bot Control if hung"]

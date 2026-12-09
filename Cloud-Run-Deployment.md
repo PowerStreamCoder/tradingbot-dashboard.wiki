@@ -9,6 +9,7 @@ This document covers the continuous deployment pipeline, container build specifi
 Production deployments are automated via **GitHub Actions** upon merging or pushing to the `main` branch:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
     Push["git push origin main"] --> Lint["Lint & Test Suite<br/>(pytest tests/ -v)"]
     Lint --> Build["Cloud Build Container<br/>(Dockerfile)"]

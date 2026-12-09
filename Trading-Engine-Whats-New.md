@@ -8,6 +8,35 @@
 
 ---
 
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart LR
+    E["🚪 Entries<br/>MTF veto removed<br/>RVOL floor 0.60×<br/>Opportunity shadow"] --> X["🛡️ Exits & fleet risk<br/>11-level cascade<br/>−5% brake · $180k cap<br/>cancel-all"]
+    X --> C["🎛️ Covered calls<br/>runtime-derived<br/>collars/PMCC paper-only"]
+    C --> A["🧠 Adaptive + learning<br/>#582 provenance/CF<br/>rate-limited alerts"]
+    A --> AU["🕵️ Auditor<br/>25 checks · ontology<br/>arrival-mid slippage"]
+    AU --> S["👁️ Sentinel + gateways<br/>08:30 thesis audit<br/>:4001/:4002 dual feed"]
+    S --> D["📊 Dashboard & auth<br/>~90 routes · TOTP<br/>agent-efficiency/audit"]
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class E engine
+    class X danger
+    class C warn
+    class A engine
+    class AU store
+    class S cloud
+    class D ok
+```
+
+| 🚪 Entries | 🛡️ Exits | 🎛️ Options | 🧠 Adaptive | 🕵️ Auditor | 👁️ Sentinel | 📊 Dashboard |
+|:--|:--|:--|:--|:--|:--|:--|
+| MTF veto ❌ removed | 11-level cascade | Runtime-derived | #582 rebuild | 25 checks | 08:30 ET audit | ~90 routes |
+| RVOL floor ✅ 0.60× | −5% daily-loss brake | Collars/PMCC 🧪 paper | CF attribution | Arrival-mid slippage | FULL-quality gate | TOTP fail-closed |
+
 ## 1. Entries: MTF veto is gone, RVOL floor is in (#528, #640)
 
 - **Removed:** the `MultiTimeframeFilter` veto, the adaptive MTF-threshold subsystem,

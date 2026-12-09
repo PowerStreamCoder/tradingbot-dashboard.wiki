@@ -9,6 +9,7 @@ This document serves as the first-stop playbook for diagnosing runtime anomalies
 When an error occurs on the dashboard or during trading operations:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart TD
     Error["Anomaly Observed<br/>(UI Glitch, 500 API Error, UNKNOWN Bot)"] --> Step1["Step 1: Check Error Fingerprints<br/>(.agents/knowledge/error_fingerprints.json)"]
     Step1 --> Step2["Step 2: Run AST Diagnostic Tool<br/>(diagnose_incident.py -q '<error>')"]

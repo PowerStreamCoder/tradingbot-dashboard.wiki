@@ -7,6 +7,7 @@ Updated 9 Dec 2026. The November edition described a daily date passcode as the 
 ## 🏛️ Security Architecture Overview
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 graph TD
     User["Operator / Browser"] --> Gate["1. TOTP Gate (Google Authenticator)<br/>(access_code.py, RFC 6238)"]
     Gate --> Session["2. dashboard_session cookie<br/>(HttpOnly, 24h, SameSite=lax)"]

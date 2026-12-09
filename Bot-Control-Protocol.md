@@ -9,6 +9,7 @@ The **Bot Control Protocol** defines how operators and supervisory agents issue 
 Because the trading VM resides inside an internal Google Cloud Virtual Private Cloud (VPC) and does not expose open public ports, the Cloud Run dashboard acts as an authenticated reverse-proxy gateway:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 sequenceDiagram
     autonumber
     actor Operator as Human Operator / Web UI

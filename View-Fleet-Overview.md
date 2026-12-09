@@ -6,32 +6,32 @@ The **Fleet Overview** (`/` or `/dashboard`) is the executive control panel of t
 
 ## 🖥️ Layout & Visual Anatomy
 
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart TB
+    subgraph KPIs["📊 Fleet KPI strip"]
+        K1["💰 Total Capital"] ~~~ K2["📈 Unrealized P&L"] ~~~ K3["✅ Realized P&L"] ~~~ K4["🏆 Net P&L"] ~~~ K5["🎯 Win Rate"] ~~~ K6["⚡ Sharpe"]
+    end
+    subgraph Grid["🤖 Symbol fleet grid — one card per bot"]
+        C1["NVDA 🟢 RUNNING<br/>$146.50 +2.1% · BULL<br/>██░░░ 2/5 buckets · +$650"] ~~~ C2["IWM 🟢 RUNNING<br/>$224.10 −0.4% · NEUTRAL<br/>█░░░░ 1/5 · −$40"] ~~~ C3["MSFT 🟢 RUNNING<br/>$428.80 +0.8% · BULL<br/>███░░ 3/5 · +$380"]
+    end
+    subgraph Bottom["Fleet telemetry"]
+        Curve["📈 Intraday equity curve (1m aggregation)"]
+        Fills["⚡ Recent fleet fills — last 25<br/>time · symbol · side · qty · fill · signal · slippage · status"]
+    end
+    KPIs --> Grid --> Bottom
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    classDef neutral fill:#21262d,stroke:#8b949e,color:#e6edf3
+    class K1,K2,K3,K4,K5,K6 cloud
+    class C1,C2,C3 engine
+    class Curve,Fills store
 ```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│  TOTAL CAPITAL     UNREALIZED P&L     REALIZED P&L       NET P&L       WIN RATE   SHARPE│
-│  $125,450.00       +$1,240.50 (▲)     +$680.00 (▲)     +$1,920.50       68.4%      2.14 │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-
-┌────────────────────────┐  ┌────────────────────────┐  ┌────────────────────────┐
-│ NVDA-SMA5-200  RUNNING │  │ IWM-SMA5-200   RUNNING │  │ MSFT-SMA5-200  RUNNING │
-│ $146.50  +2.1%  [BULL] │  │ $224.10  -0.4% [NEUTR] │  │ $428.80  +0.8%  [BULL] │
-│ Allocation: ██░░░ 2/5  │  │ Allocation: █░░░░ 1/5  │  │ Allocation: ███░░ 3/5  │
-│ Unr P&L:      +$650.00 │  │ Unr P&L:       -$40.00 │  │ Unr P&L:      +$380.00 │
-│ [ FOCUS ]    [ PAUSE ] │  │ [ FOCUS ]    [ PAUSE ] │  │ [ FOCUS ]    [ PAUSE ] │
-└────────────────────────┘  └────────────────────────┘  └────────────────────────┘
-
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 📈 FLEET INTRADAY EQUITY CURVE & P&L PROGRESSION (1-MIN AGGREGATION)                   │
-│ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ ⚡ RECENT FLEET FILLS & EXECUTIONS (LAST 25 TRADES ACROSS ALL BOTS)                    │
-│ Time       Symbol   Side   Qty   Fill Price   Signal Price   Slippage   Status         │
-│ 10:14:02   NVDA     BUY    10    $146.48      $146.45        +$0.03     CONFIRMED      │
-│ 10:11:15   IWM      SELL   25    $224.20      $224.20         $0.00     CONFIRMED      │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
+> **How to read it:** KPI strip (capital & P&L) → per-symbol cards (status, regime, bucket allocation, P&L) → equity curve and the cross-fleet fill tape. Fleet emergency controls (🆕) sit in the header area — see below.
 
 ---
 

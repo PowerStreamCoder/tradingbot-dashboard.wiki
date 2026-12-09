@@ -21,15 +21,7 @@ https://trading-dashboard-w2n5czslna-uc.a.run.app
 
 To prevent unauthorized public access, the dashboard requires an authentication passkey upon initial entry.
 
-```
-       ┌──────────────────────────────────────────────┐
-       │             ACCESS CODE REQUIRED             │
-       │                                              │
-       │   Enter Today's Access Code: [  ______  ]    │
-       │                                              │
-       │                [ UNLOCK ]                    │
-       └──────────────────────────────────────────────┘
-```
+> 🔐 **ACCESS CODE REQUIRED** — enter the current Google Authenticator TOTP (6 digits, rotates every 30s), then **[ UNLOCK ]**. Production fails closed without `DASHBOARD_ACCESS_SECRET` (see [[Security-and-Auth]]).
 
 ### Access Code Algorithm — TOTP (fail-closed in production)
 Production login is a **Google Authenticator TOTP** (RFC 6238, 6 digits, 30-second step, ±30s drift tolerance), derived server-side from `DASHBOARD_ACCESS_SECRET` in GCP Secret Manager (`tradingbot-dashboard/access_code.py`):

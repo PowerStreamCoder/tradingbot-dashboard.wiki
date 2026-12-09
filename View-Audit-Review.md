@@ -20,6 +20,16 @@ Every registered check reports an outcome on every run — a check that produced
 
 Registry: `tradingbot-tools/auditor/check_registry.json` (categories: **INTEGRITY**, **ANOMALY**, **TRADE_LOGIC**, **GOOD_PRACTICE**).
 
+| Category | Checks | Visual |
+|:--|:--:|:--|
+| 🟦 INTEGRITY | 11 | `███████████░░░░░░░░░░░░░░` |
+| 🟪 ANOMALY | 9 | `█████████░░░░░░░░░░░░░░░░` |
+| 🟩 TRADE_LOGIC | 4 | `████░░░░░░░░░░░░░░░░░░░░░` |
+| 🟨 GOOD_PRACTICE | 1 | `█░░░░░░░░░░░░░░░░░░░░░░░░` |
+| **Total registered** | **25** | registry v1.1.0 · 1 critical · 14 high · 7 medium · 2 low · 1 opportunity |
+
+
+
 **Integrity:** `pnl_mismatch`, `missing_exit`, `negative_time_held`, `naive_timestamp`, `duplicate_execution_id`, `state_drift`, `failed_trade_unreplayed`, `broker_missing_fill`, `entry_exit_qty_mismatch`, `stale_entry_timestamp`, `unconfirmed_fill_trade`.
 
 **Anomaly:** `stop_loss_overrun`, `missing_exit_reason`, `extreme_trade_sizing`, `off_session_entry`, `hold_time_outlier`, `losing_scale_out`, `slippage_induced_stop`, `giveback_shield_at_loss`, `excessive_slippage`.

@@ -5,6 +5,30 @@ The **Agent Efficiency** view (`/agent-efficiency`, added Nov–Dec 2026, dashbo
 ---
 
 ## 📡 Endpoints
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart LR
+    L["📜 adaptive_action_log<br/>operator-feedback contract"] --> Svc["🤖 AgentEfficiencyService<br/>7 agent scorecards"]
+    ED["🚪 entry_decisions<br/>ALLOWED/BLOCKED funnel"] --> Svc
+    OC["🎯 opportunity_candidates<br/>entry_quality_* features"] --> Svc
+    TR["💹 trades<br/>realized outcomes"] --> Svc
+    Svc --> UI["📊 /agent-efficiency<br/>summary · bot · history · alerts"]
+    Svc --> DG["✉️ daily digest"]
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class L,ED,OC,TR store
+    class Svc engine
+    class UI cloud
+    class DG warn
+```
+
+---
+
+
 
 | Route | Purpose |
 |:---|:---|

@@ -1,5 +1,9 @@
 # 🏠 TradingBot Dashboard — Mission Control
 
+![Ecosystem](https://img.shields.io/badge/Ecosystem-v6.0-39c5cf?style=flat-square) ![Updated](https://img.shields.io/badge/Updated-9%20Dec%202026-bc8cff?style=flat-square) ![Platform](https://img.shields.io/badge/Cloud%20Run-us--central1-58a6ff?style=flat-square) ![Broker](https://img.shields.io/badge/Broker-IBKR-3fb68b?style=flat-square) ![Fleet](https://img.shields.io/badge/Fleet-7%20bots%20paper-d29922?style=flat-square)
+
+
+
 Welcome to the **TradingBot Dashboard Wiki** (updated **9 Dec 2026** — see [[Trading-Engine-Whats-New]] for everything that changed since the November edition).
 
 The **TradingBot Dashboard** is an institutional-grade, real-time monitoring, governance review, execution performance benchmarking, and bot control web application for the Interactive Brokers (IBKR) algorithmic trading ecosystem, deployed serverless on **Google Cloud Run**.
@@ -41,6 +45,7 @@ Choose your role or immediate operational goal to quickly jump to the relevant s
 The dashboard serves as the central observability and control plane connecting to all repositories in the algorithmic ecosystem:
 
 ```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 graph TD
     subgraph Config["Configuration & Vault"]
         T_CONFIG["tradingbot-config<br/>(Registries, Profiles, Calendars)"]

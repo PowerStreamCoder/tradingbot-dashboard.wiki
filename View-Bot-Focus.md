@@ -6,39 +6,40 @@ The **Bot Focus** view (`/bot-focus` or `/bot/{bot_id}`) provides single-symbol 
 
 ## 🖥️ Layout & Visual Anatomy
 
+```mermaid
+%%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
+flowchart TB
+    subgraph Header["🔍 Header — symbol selector · status · price · regime · buckets · unrealized P&L"]
+        H["NVDA · IWM · MSFT · CAT · QQQ · AFRM · INSW&nbsp;&nbsp;|&nbsp;&nbsp;🔴 RUNNING"]
+    end
+    subgraph Main["Main panel"]
+        Chart["📊 Candlestick chart (1m / 5m)<br/>SMA 5 · SMA 20 · SMA 200 overlays<br/>▲ buy fills &nbsp; ▼ exits — hover for order id"]
+        Buckets["📦 Bucket position matrix<br/>Group · ID · Size · Avg cost · P&L · Stop · Target · Close"]
+        CC["🛡️ Covered-call overlay<br/>contract · strike · premium · mark confidence"]
+    end
+    subgraph Side["Control column"]
+        Ctrl["🎛️ Bot control drawer<br/>Pause · Restart · Switch profile<br/>🚨 Emergency flatten"]
+        Log["📜 Live log console<br/>severity filters · search · auto-scroll"]
+        Opp["🎯 Opportunity panel (🆕)<br/>mode · 4 Base thresholds · quality band"]
+        Sentinel["🛡️ Sentinel advisory (🆕)<br/>Tier-2 decision banner when pending"]
+    end
+    Header --> Chart
+    Chart --> Buckets --> CC
+    Main -.-> Side
+    classDef input fill:#1c2a3a,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
+    classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    classDef neutral fill:#21262d,stroke:#8b949e,color:#e6edf3
+    class Chart,Buckets,CC engine
+    class Ctrl,Log danger
+    class Opp,Sentinel warn
+    class H cloud
 ```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ SYMBOL SELECTOR: [ NVDA ][ IWM ][ MSFT ][ CAT ][ QQQ ][ AFRM ][ INSW ]  STATUS: RUNNING ● │
-│ Price: $146.50 (+2.14%)    Regime: BULL     Buckets Active: 2/5     Unr P&L: +$650.00  │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-
-┌───────────────────────────────────────────────────────┐ ┌──────────────────────────────┐
-│ 📊 INTERACTIVE CANDLESTICK CHART (1M / 5M)             │ │ 🎛️ BOT CONTROL DRAWER        │
-│ [ 1m ] [ 5m ]   Overlays: [x] SMA5  [x] SMA20 [x]SMA200│ │                              │
-│                                                       │ │ State: RUNNING (PID: 14820)  │
-│      ┌──┐                ┌──┐                         │ │ Profile: LIVE_TRADING        │
-│      │  │ ┌──┐           │  │ ▲ BUY FILL ($145.20)     │ │                              │
-│  ┌──┐│  │ │  │ ┌──┐ ┌──┐ │  │                          │ │ [ PAUSE BOT ] [ RESTART ]   │
-│  │  ││  │ │  │ │  │ │  │ │  │                          │ │ [ SWITCH PROFILE ]           │
-│  └──┘└──┘ └──┘ └──┘ └──┘ └──┘                          │ │                              │
-│  SMA 5: $146.20   SMA 20: $145.40   SMA 200: $142.10  │ │ [🚨 EMERGENCY FLATTEN]       │
-└───────────────────────────────────────────────────────┘ └──────────────────────────────┘
-
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ 📦 BUCKET POSITION MATRIX                                                              │
-│ Group   ID   Size   Avg Cost   Current   Unr P&L     Stop Loss   Target     Action     │
-│ UPWARD  #1   10 sh  $144.50    $146.50   +$20.00     $143.00     $152.00    [ CLOSE ]  │
-│ UPWARD  #2   15 sh  $145.20    $146.50   +$19.50     $144.10     $154.00    [ CLOSE ]  │
-│ DOWN    --   0 sh   --         --        --          --          --         --         │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-
-┌───────────────────────────────────────────────────────┐ ┌──────────────────────────────┐
-│ 🛡️ COVERED CALL OPTION OVERLAY                        │ │ 📜 LIVE LOG STREAM CONSOLE   │
-│ Contract: NVDA 261127C00155000 (Exp: 27 Nov)          │ │ [INFO] 10:14:02 Signal SMA5  │
-│ Strike: $155.00   Delta: 0.24   Premium: $2.45        │ │ [INFO] 10:14:03 Order filled │
-│ Covered: 25 / 100 shares required                     │ │ [WARN] 10:14:05 Spread wide  │
-└───────────────────────────────────────────────────────┘ └──────────────────────────────┘
-```
+> **How to read it:** chart + buckets + covered calls drive the left ~⅔; controls, logs, opportunity quality, and sentinel decisions live in the right column. The sections below describe each region.
 
 ---
 
