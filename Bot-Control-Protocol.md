@@ -6,7 +6,7 @@ The **Bot Control Protocol** defines how operators and supervisory agents issue 
 
 ## 🏛️ Gateway Proxy Architecture
 
-Because the trading VM resides inside an internal Google Cloud Virtual Private Cloud (VPC) and does not expose open public ports, the Cloud Run dashboard acts as an authenticated reverse-proxy gateway:
+The VM Bot Control API binds `0.0.0.0:8080` on the VM (reachability is governed by the GCP firewall — it is not loopback-only), so the Cloud Run dashboard acts as the authenticated reverse-proxy gateway and no browser ever talks to the VM directly:
 
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
@@ -15,21 +15,20 @@ sequenceDiagram
     actor Operator as Human Operator / Web UI
     participant Dashboard as Cloud Run Dashboard (FastAPI)
     participant Secrets as GCP Secret Manager
-    participant VM as GCP Trading VM (Bot Control REST API)
-    participant IBKR as Interactive Brokers Gateway
+    participant VM as GCP Trading VM (Bot Control API :8080)
+    participant FS as Firestore bot_command_status
 
-    Operator->>Dashboard: Click [ Pause Bot ] / [ Flatten ]
-    Dashboard->>Dashboard: Verify Session & Market Hours
+    Operator->>Dashboard: Click command (session cookie)
+    Dashboard->>Dashboard: Verify session & market hours
     Dashboard->>Secrets: Fetch BOT_CONTROL_API_KEY
-    Dashboard->>VM: POST /api/bot-control/*<br/>(Header: X-API-Key: BOT_CONTROL_API_KEY)
-    VM-->>Dashboard: 202 Accepted { "client_id": "cmd_94812", "status": "IN_PROGRESS" }
-    Dashboard-->>Operator: Return client_id to UI
-    loop Async Status Polling
-        Operator->>Dashboard: GET /api/bot-command-status/cmd_94812
-        Dashboard->>VM: GET /status/cmd_94812
-        VM-->>Dashboard: { "status": "COMPLETED" }
-    end
-    Dashboard-->>Operator: Display Success Notification
+    Dashboard->>VM: POST command (Header: X-API-Key)
+    VM-->>Dashboard: 200 synchronous result (fleet: accepted + command_id)
+    Dashboard-->>Operator: Result shown in UI
+    Note over Operator,FS: create/close-position commands only
+    Operator->>Dashboard: poll GET /api/bot-command-status/{client_id}
+    Dashboard->>FS: Read bots/bot_{id} command result
+    FS-->>Dashboard: pending_command / last_command_result
+    Dashboard-->>Operator: Updated execution status
 ```
 
 ---
@@ -46,9 +45,9 @@ All control commands sent from Cloud Run to the VM require the `X-API-Key` heade
 
 ## 🎛️ Supported Control Operations
 
-### 1. `Pause` / `Resume`
-- **Endpoint**: `POST /api/bot-control/stop` and `restart`
-- **Behavior**: Pausing suspends signal evaluation loops. Existing bracket stop-loss orders remain alive at the broker. Resuming re-evaluates regime conditions and restores signal polling.
+### 1. `Pause` / `Resume` (fleet-wide)
+- **Endpoint**: `POST /api/bot-control/stop` and `restart` (VM: `stop-bots` / `restart-bots`)
+- **Behavior**: These stop/restart the **whole** `trading-bot-manager.service` fleet — they are not per-bot signal pauses. For a single bot use `disable`/`enable` (below). Existing bracket stop-loss orders at the broker are unaffected by a manager stop.
 
 ### 2. `Switch Profile` (`paper.json` ↔ `live.json`)
 - **Endpoint**: `POST /api/bot-control/switch-profile`
@@ -66,7 +65,7 @@ All control commands sent from Cloud Run to the VM require the `X-API-Key` heade
 
 ### 5. `Reset Overrides`
 - **Endpoint**: `POST /api/bot-control/bots/{bot_name}/reset-override`
-- **Behavior**: Clears memory-cached adaptive parameters modified by the feedback agent and re-initializes the bot from canonical settings in `bots.json`. (VM-local adaptive override files are *stripped with warning* for derived keys instead of rejecting startup — a stale learning artifact must never crash the fleet.)
+- **Behavior**: Clears the bot's runtime-state override (`clear_bot_override()`), returning it to the Git baseline, then restarts that bot via a manager reload. (Separately, VM-local adaptive override *files* have derived/stale keys stripped with a warning at config load — a stale learning artifact must never crash the fleet; that is `config_loader` startup behaviour, not this endpoint.)
 
 ### 6. 🆕 Fleet Emergency Controls (#493)
 - **Endpoints**: `POST /api/bot-control/fleet/cancel-all`, `.../flatten-all`, `.../clear`; `GET .../fleet/status`
@@ -79,21 +78,13 @@ All control commands sent from Cloud Run to the VM require the `X-API-Key` heade
 
 ---
 
-## ⏳ Asynchronous Command Execution & Polling
+## ⏳ Command Execution & Polling (synchronous VM, polled Firestore results)
 
-Because broker operations (such as order cancellations and market fills) require time, commands execute asynchronously:
+Bot-control calls are **synchronous `200`s** — there is no VM `202`/status endpoint:
 
-1. When a command is received, the VM returns an immediate `202 Accepted` with a tracking ID:
-   ```json
-   {
-     "status": "ACCEPTED",
-     "client_id": "cmd_94812",
-     "target_bot": "NVDA",
-     "initiated_at": "2026-11-19T10:24:00Z"
-   }
-   ```
-2. The dashboard frontend polls `GET /api/bot-command-status/cmd_94812` every 1 second.
-3. The UI progress spinner displays live status until the VM reports `COMPLETED` or `FAILED`.
+1. Fleet/lifecycle commands return immediately, e.g. fleet kill-switch: `200 {status: "accepted", command_id, generation}`. Bots ack fleet commands on their next heartbeat (~5s).
+2. Create/close-position commands write a Firestore command that the bot executes asynchronously; the dashboard polls `GET /api/bot-command-status/{client_id}` (integer bot client_id, reading `bots/bot_{id}`) every **1.5s** (`bot_focus.js`) until `pending_command` clears / `last_command_result` reports the outcome.
+3. The UI spinner reflects that Firestore result — a stuck spinner means the bot has not consumed the command (check heartbeat), not that the VM is busy.
 
 ---
 
@@ -101,8 +92,8 @@ Because broker operations (such as order cancellations and market fills) require
 
 | Failure Mode | HTTP Status | Automatic Action |
 |:---|:---|:---|
-| **VM Unreachable** | `504 Gateway Timeout` | Dashboard displays yellow alert: "VM unreachable. Check systemd service or VPC firewall." |
-| **Invalid Key** | `403 Forbidden` | Command rejected. Verify `BOT_CONTROL_API_KEY` in Secret Manager. |
+| **VM Unreachable** | `502 Bad Gateway` (stop/restart paths: `500`) | Dashboard proxy fails closed — yellow alert: "VM unreachable. Check systemd service or VPC firewall." |
+| **Invalid Key** | `401 Unauthorized` | Command rejected at both layers. Verify `BOT_CONTROL_API_KEY` in Secret Manager. |
 | **Market Hours Violation**| `409 Conflict` | Command blocked: Cannot submit manual order outside RTH (Issue #98). |
 
 ---

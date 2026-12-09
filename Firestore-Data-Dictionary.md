@@ -3,7 +3,7 @@
 Google Cloud Firestore (Native Mode) is the persistence layer between the VM bot runtime (writer), the Cloud Run dashboard (reader + small control writes), and offline tools. Updated 9 Dec 2026 — collections verified against `.collection(...)` call sites in all three codebases.
 
 > [!IMPORTANT]
-> **Direction of travel:** bots write telemetry; the dashboard reads it. Dashboard writes are limited to sessions, profile-switch audit, learning decisions, sentinel decisions, audit-finding status, and runtime controls. Since November the writer endpoints are session/`X-API-Key` gated (see [[REST-API-Reference]]).
+> **Direction of travel:** bots write telemetry; the dashboard reads it and writes only its own surface: sessions, profile-switch audit, learning decisions, sentinel decisions, audit-finding status, `stock_picks/current` + StockPicker feedback aggregates, and `bots/{id}.pending_command`. (Runtime controls are VM-written — see the bots table.) Since November the writer endpoints are session/`X-API-Key` gated (see [[REST-API-Reference]]).
 
 ---
 
@@ -47,7 +47,7 @@ flowchart LR
 |:---|:---|:---|
 | **`bot_overview`** (doc `current`) | bots + bot-control-api | Positions, buckets, unrealized P&L, allocated capital. Dashboard resolves allocated capital + unrealized P&L from bucketed records (#181/#182). |
 | **`bot_status`** | `base.py` heartbeat | Health, regime, `thesis_advisory{action,status:PENDING_OPERATOR_REVIEW,auto_executed:false}`, frozen `initial_score*` baseline fields. |
-| **`historical_bars`** | bar engine | 1m/5m OHLCV + SMA5/20/200. |
+| **`historical_bars`** | bar engine | **1-hour** OHLCV (last 250 bars, one doc per bot) + SMA5/20/200. |
 | **`trades`** | execution engine | Fills with arrival-mid slippage provenance (#499); manual entries flagged for exclusion. |
 | **`entries`** | entry handler | 🆕 **Every entry-leg order id** recorded here (#642), incl. broker-adopted legs (`entry_source=broker_adoption`). Carries `entry_metadata.point_in_time_features`, `signalId`, `thesis`, `code_sha`, `config_sha`. |
 | **`entry_decisions`** | dashboard client in bots | 🆕 Per-gate ALLOWED/BLOCKED funnel verdicts (feeds agent-efficiency + ontology checks). Distinct from `entries`. |
@@ -58,30 +58,36 @@ flowchart LR
 | **`bot_logs`** | logger (via `/api/logs/update`) | Live terminal. |
 | **`bots`** (`bot_{client_id}`) | bots + provisioning | Registration + sentinel baseline snapshot (`sentinel_score_snapshot{score, quality_full, data_quality, …}`) + frozen `initial_score` per bucket. |
 | **`learning_candidates`** | learning engine | Nightly queue; dashboard records decisions back. |
-| **`adaptive_action_log`** | adaptive feedback engine | 🆕 Canonical adaptive ledger: structured operator feedback, CF attribution, `realized_r`, provenance, dedup keys. (`applied_changes` remains the dashboard-facing view.) |
+| **`adaptive_action_log`** | adaptive feedback engine | 🆕 Canonical adaptive ledger: structured operator feedback, CF attribution, `realized_r`, provenance, dedup keys. (`applied_changes` remains the dashboard-facing view; also written via `correction_ledger.record_change`.) |
 | **`exit_telemetry_snapshots`** | exit telemetry | 🆕 Cascade-branch counters; tick fires separated from realized exits. |
 | **`exit_governance`** | exit governance | `ExitDiff` proposals + review decisions. |
-| **`broker_executions`** | auditor collectors (tools) | Same-day broker snapshot for `broker_missing_fill` reconciliation. |
+| **`agent_efficiency_rollups`** | dashboard (agent-efficiency service) | Daily rollups keyed `YYYY-MM-DD`. |
+| **`bot_control_audit`** | VM bot-control API | Audit trail of control commands. |
+| **`bots/{id}/command_results`** (subcollection) | bots | Per-command execution receipts. |
+| **`analysis_metadata/last_run`** | bots learning script | Last nightly-learning run metadata. |
 
 ### Written by dashboard
 
-| Collection | Purpose |
-|:---|:---|
-| **`dashboard_sessions`** | Auth sessions (24h). |
-| **`profile_switch_audit`** | Every profile switch/promote/demote. |
-| **`bot_runtime_controls`** | Runtime control flags read by bots. |
-| **`account_overview/current`** | Aggregated account view. |
-| **`sentinel_advisory_decisions`** | 🆕 Immutable Tier-2 decision records (`{symbol}:{eval}:{action}`, `auto_executed:false`). |
-| **`audit_runs` / `audit_findings`** | 🆕 Auditor output mirrored for `/audit-review`; finding-status decisions write back here. |
-| **`stock_picks/current`** | Latest scan + accepted/provisioned merge (survives redeploys). |
-| **`stockpicker_factor_ledger/current`** · **`stockpicker_rejection_analysis/current`** | StockPicker feedback aggregates. |
-| **`execution_metrics`** | F1/F5 cascade+lock-hold timings (`cascade_ns`, `cascade_ns_cc`, funnel counters `entry_blocked_*`). |
+| Collection | Writer | Purpose |
+|:---|:---|:---|
+| **`dashboard_sessions`** | dashboard | Auth sessions (24h). |
+| **`profile_switch_audit`** | dashboard | Every profile switch/promote/demote. |
+| **`bot_runtime_controls`** | VM `runtime_state.py` (authoritative local file, mirrored to Firestore) | Runtime control flags; dashboard reads/merges for UI, VM is writer. |
+| **`account_overview/current`** | *(no writer in any codebase)* | Aggregated account view; dashboard reads it with derived fallbacks when absent. |
+| **`sentinel_advisory_decisions`** | dashboard | 🆕 Immutable Tier-2 decision records (`{symbol}:{eval}:{action}`, `auto_executed:false`). |
+| **`audit_runs` / `audit_findings`** | tools auditor (`auditor/memory.py`) | 🆕 Dashboard mirrors for `/audit-review` and writes back only finding-status decisions. |
+| **`audit_alert_receipts`** | tools auditor notify | Cross-host alert claim/receipt ledger. |
+| **`broker_executions`** | tools auditor collectors | Same-day broker execution snapshot for `broker_missing_fill` reconciliation (tools-written, auditor-only). |
+| **`stock_picks_archive`** + **`stockpicker_execution_feedback`** | dashboard feedback engine | StockPicker archives + execution feedback aggregates. |
+| **`stock_picks/current`** | dashboard (StockPicker) | Latest scan + accepted/provisioned merge (survives redeploys). |
+| **`stockpicker_factor_ledger/current`** · **`stockpicker_rejection_analysis/current`** | dashboard (StockPicker) | StockPicker feedback aggregates. |
+| **`execution_metrics`** | bots metrics transport (default-on) | F1/F5 cascade+lock-hold timings (`cascade_ns`, `cascade_ns_cc`, funnel counters `entry_blocked_*`); dashboard reads only. |
 
 ### Ops
 
 | Collection | Purpose |
 |:---|:---|
-| **`system_health/current`** | Published by the services ops-watchdog (gateway memory, swap, missed runs) for the daily verification digest. |
+| **`system_health/current`** | Published by `tradingbot-bots/services/publish_health_snapshot.py`, invoked by the services ops-watchdog (gateway memory, swap, missed runs) for the daily verification digest. |
 
 ---
 
@@ -100,12 +106,18 @@ flowchart LR
 ```
 
 ### `entries/{id}` (entry-leg record)
+
 ```json
 {
-  "symbol": "NVDA", "entry_source": "sma_crossover | broker_adoption | opportunity_engine",
-  "order_id": "…", "signalId": "…", "thesis": "operator text (manual only)",
-  "code_sha": "…", "config_sha": "…",
-  "entry_metadata": { "point_in_time_features": { "mtf_alignment": 0.4, "rvol": 1.2 } }
+  "symbol": "NVDA", "entrySource": "sma_crossover | broker_adoption | opportunity_engine | manual_dashboard",
+  "entryOrderId": "…", "entryExecId": "…",
+  "entry_metadata": {
+    "thesis": "operator text (manual only)",
+    "entry_source": "scale_in (when entrySource is scale_in)",
+    "parent_entry_order_id": "… (scale-in legs only)",
+    "code_sha": "…", "config_sha": "…",
+    "point_in_time_features": { "mtf_alignment": 0.4, "rvol": 1.2 }
+  }
 }
 ```
 
@@ -127,7 +139,7 @@ As before (fill/signal/slippage/commission/bucket scope), plus: slippage is benc
 ## 🗃️ Indexing & performance notes
 
 1. **Composite indexes** (unchanged): `trades (symbol, timestamp)`, `bot_logs (botId, timestamp)`, `applied_changes (symbol, timestamp)`.
-2. **TTL:** `bot_logs` ~30 days; 1-minute `historical_bars` ~14 days (daily bars persist).
+2. **TTL:** `bot_logs` ~30 days. `historical_bars` holds one rolling doc-per-bot of the last 250 **hourly** bars (overwritten in place) — there are no 1-minute/daily bars to expire; any Firestore TTL policy on that collection is console-side and not expressed in code.
 3. **Dashboard query discipline:** ordering fallbacks + daily rollups + LRU cache clamping keep polling queries bounded (#139 perf pass, Nov 21); Firestore-fetched bot params are cached in the OS tempdir, **outside** the repo (#192).
 4. **Auditor memory mirror:** the Trade Log Auditor treats Firestore as authoritative and reconciles its local memory against it each run — stale findings close instead of re-alerting.
 

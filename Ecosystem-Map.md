@@ -35,9 +35,9 @@ sequenceDiagram
     Systemd->>Dash: POST /api/stock-picks/sentinel/audit/internal (X-Sentinel-Token)
     Note over Systemd,Bots: 08:35 ET Live gateway pre-open start (:4001, 2FA-safe)
     Note over Systemd,Bots: 08:51 ET Fleet start (trading-bot-manager)
-    Systemd->>Bots: Start bot processes (e.g. tradingbot-nvda.service)
-    Bots->>IBKR: Orders :4002 (paper) / :4001 (live); paper quotes read-only :4001
-    Bots->>FS: Write bot_status (status: RUNNING, timestamp)
+    Systemd->>Bots: Start bot processes under trading-bot-manager.service
+    Bots->>IBKR: Orders :4002 paper / :4001 live, paper quotes read-only :4001
+    Bots->>FS: Write bot_status heartbeat (last_heartbeat, market_status, is_trading)
 
     Note over Dash,FS: Continuous Real-Time Polling
     Dash->>FS: Poll bot_overview, bot_status, historical_bars
@@ -47,7 +47,7 @@ sequenceDiagram
     Bots->>IBKR: Submit bracket orders & covered calls
     IBKR-->>Bots: Order fill confirmations & executions
     Bots->>FS: Append fill to 'trades' collection & update 'bot_overview'
-    Dash->>FS: Fetch latest fills & update candlestick overlays
+    Dash->>FS: Fetch latest fills & update price-chart overlays
 
     Note over Op,Dash: Operator Supervision & Governance
     Op->>Dash: Review governance proposals & performance
@@ -63,9 +63,9 @@ sequenceDiagram
 
 ### 1. VM Runtime to Firestore Telemetry
 The production runtime (`tradingbot-bots`) does **not** host a public web server (the Flask Bot Control API is a separate systemd service). Instead, it pushes telemetry asynchronously to Firestore — full list in [[Firestore-Data-Dictionary]]:
-- **`bot_status`**: Heartbeat updated every ~30 seconds. If `last_heartbeat` is >2 minutes old, the dashboard marks the bot as `UNKNOWN`. Also carries the sentinel `thesis_advisory` posture.
+- **`bot_status`**: Heartbeat updated every ~60 seconds. If `last_heartbeat` is >5 minutes old (300s), the dashboard marks the bot `offline`. Also carries the sentinel `thesis_advisory` posture.
 - **`bot_overview`**: Symbol summary, current active buckets (upward vs downward), unrealized/realized P&L, current market regime.
-- **`historical_bars`**: Intraday 1-minute and 5-minute OHLCV candles with rolling SMA indicators.
+- **`historical_bars`**: Hourly OHLCV candles (last 250 bars) with SMA5/SMA20/SMA200 indicators.
 - **`trades` / `entries` / `entry_decisions`**: fills, entry-leg records (every entry order id, incl. broker adoptions), and per-gate ALLOWED/BLOCKED verdicts.
 - **`opportunity_candidates` / `opportunity_allocations`**: shadow Opportunity Engine telemetry (no orders).
 - **`option_events`**: covered-call lifecycle with mark provenance (`optionMtmBasis`/`optionPnlConfidence`).
@@ -74,7 +74,7 @@ The production runtime (`tradingbot-bots`) does **not** host a public web server
 When an operator issues a command on the dashboard (e.g. Pause, Restart, Reset, Switch Profile, Close Bucket):
 - The dashboard validates the operator's session and market hours eligibility.
 - The dashboard acts as a reverse-proxy, issuing an HTTP POST to `BOT_CONTROL_API_URL` (the internal VM REST endpoint) with the `X-API-Key: BOT_CONTROL_API_KEY` header.
-- The VM runtime processes the command asynchronously and returns a `client_id` for status polling.
+- VM bot-control endpoints answer synchronously with `200` (fleet commands: `{status: "accepted", command_id, generation}`); create/close-position results are polled via Firestore `bot_command_status` (`GET /api/bot-command-status/{client_id}` reads `bots/bot_{id}`, not the VM).
 
 ### 3. Offline Tools to Dashboard
 - **`tradingbot-tools`** executes nightly parameter optimization, the 16:45 ET Trade Log Auditor (25 checks → `audit_runs`/`audit_findings`), and exit-rule analysis.

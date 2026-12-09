@@ -39,18 +39,19 @@ Once authenticated, a secure `dashboard_session` cookie (HttpOnly, 24h) is store
 Every view across the dashboard features a unified, real-time status header:
 
 ```
-[ FLEET OVERVIEW ] [ BOT FOCUS ] [ PERFORMANCE ] [ GOVERNANCE ] [ LEARNING ] [ STOCKPICKER ]
-  ● PAPER TRADING    ● MARKET OPEN (RTH)    ⚡ LATENCY: 240ms    🕒 UPDATED: 10:15:32 EST    [ ⟳ 15s ▾ ]
+[ FLEET OVERVIEW ] [ BOT FOCUS ] [ PERFORMANCE ] [ AGENT EFFICIENCY ] [ GOVERNANCE ] [ LEARNING ] [ AUDIT ] [ P&L REPORTING ]
+  ● PAPER TRADING    ● MARKET OPEN    ⚡ 240ms    🕒 10:15:32 ET    [ ⟳ 60s ▾ ]
 ```
+> Illustrative header (Bot Focus / Performance variants differ slightly — nav has 8 links incl. Agent Efficiency, Trade Log Audit `/audit`, and P&L Reporting).
 
 ### Key Header Indicators
 
 | Indicator | Status States | Meaning & Action |
 |:---|:---|:---|
 | **Environment Badge** | `PAPER` (Cyan) <br/> `LIVE` (Red / Pulsing) | Indicates whether active bots are trading paper test accounts or executing real capital. **Always verify before sending manual commands.** |
-| **Market Status** | `PRE-MARKET` (Blue)<br/>`MARKET OPEN` (Green)<br/>`POST-MARKET` (Orange)<br/>`CLOSED` (Gray) | Evaluated against US Regular Trading Hours (RTH: 09:30–16:00 EST) and NYSE/NASDAQ holidays. Manual orders submitted outside market hours return `409 Conflict`. |
-| **Heartbeat & Latency** | `LATENCY: <2s` (Green)<br/>`LATENCY: 2-5s` (Yellow)<br/>`STALE / DISCONNECTED` (Red) | Round-trip query latency to Google Firestore. If red (>5s), telemetry may be lagging; verify VM network connectivity. |
-| **Auto-Refresh Dropdown** | `5s`, `15s`, `30s`, `60s`, `PAUSED` | Allows operator to tune polling cadence. Default is `15s` for overview, `30s` for tables/logs, and `60s` for charts. |
+| **Market Status** | `open` / `closed` (ET clock beside it) | Evaluated against US Regular Trading Hours (RTH: 09:30–16:00 ET; 13:00 close on early-close days) and NYSE/NASDAQ holidays. Manual orders submitted outside market hours return `409 Conflict`. |
+| **Heartbeat & Latency** | Raw API latency in **ms** + heartbeat ✓/age per bot | Bot Focus shows the measured `apiLatency` (ms) and each bot's heartbeat age (60s cadence; `offline` after >300s). A climbing latency/age means telemetry lags — verify VM network connectivity. |
+| **Auto-Refresh Dropdown** | `Off / 30s / 60s / 5m` (Performance & Governance views) | Bot Focus polling is fixed in `static/js/config.js`: overview 15s, tables/logs 30s, charts 60s. The dropdown views default to 60s. |
 
 ---
 
@@ -59,13 +60,13 @@ Every view across the dashboard features a unified, real-time status header:
 | Tab Name | URL Path | What It Is Used For |
 |:---|:---|:---|
 | **Fleet Overview** | `/` or `/dashboard` | High-level portfolio summary, multi-bot grid, aggregate unrealized/realized P&L, fleet capital utilization. |
-| **Bot Focus** | `/bot-focus` or `/bot/{id}` | Deep-dive telemetry for a single symbol (e.g. `NVDA`, `IWM`). Live candlestick chart with SMA overlays, bucket allocations, option overlays, and log console. |
-| **Performance** | `/performance` | Institutional performance scorecard: Sharpe, Sortino, Calmar, SEC Rule 605/606 execution benchmarking, slippage, and Fama-French beta. Manual entries excluded unless `include_manual=true`. |
+| **Bot Focus** | `/bot-focus` or `/bot/{id}` | Deep-dive telemetry for a single symbol (e.g. `NVDA`, `IWM`). 1h line chart with SMA overlays, positions/orders, option overlays, and log console. |
+| **Performance** | `/performance` | Institutional performance scorecard: Sharpe, Sortino, Calmar, SEC Rule 605/606 execution benchmarking and slippage. Manual entries excluded unless `include_manual=true`. |
 | **Agent Efficiency** | `/agent-efficiency` | 🆕 Per-agent scorecards: counterfactual attribution of adaptive nudges, opportunity quality (incl. `rvol_too_low` attribution), ML exit-arbitration metrics, safety alerts. |
 | **Audit Review** | `/audit-review` | 🆕 Trade Log Auditor runs/findings (25 checks) with operator decisions. |
 | **Governance** | `/governance-review` | Audit trail of closed-loop adaptive changes (`applied_changes`/`adaptive_action_log` with provenance), exit diff proposals, derived exit policy (read-only), and verification of ±35% parameter drift limits. |
 | **Learning** | `/learning-review` | Review queue for nightly machine learning candidates, regime transition matrices, and trade cluster findings. |
-| **StockPicker** | `/stockpicker` | Daily top-5 multi-symbol scanner with macro sentiment (Finnhub, NewsAPI, AlphaVantage) and single-click bot provisioning. |
+| **StockPicker** | `/bot-focus?show=stockpicker` | Multi-symbol scanner with macro sentiment (Finnhub, NewsAPI, AlphaVantage) and single-click bot provisioning. (Tab on Bot Focus — there is no standalone `/stockpicker` page route.) |
 | **P&L Reporting** | `/pnl-reporting` | Historical statements, trade logs, fee and commission accounting, and IBKR broker reconciliation reports. |
 
 ---

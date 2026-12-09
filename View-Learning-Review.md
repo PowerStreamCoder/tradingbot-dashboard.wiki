@@ -28,13 +28,13 @@ flowchart TD
 
 - **Resolved auditor findings never enter this queue.** The nightly runner summarizes auditor findings with `include_resolved=False`, and `save_findings_to_firestore()` re-checks (skips rows whose evidence status is `resolved` or title is `[RESOLVED]`). The dashboard additionally hides resolved rows and **mirrors** `/audit-review` decisions onto learning rows (same `dedup_key`): suppressing an audit finding suppresses its learning twin, with `suppressed_at`/`restored_at` stamps.
 - **Manual dashboard entries are excluded** from learning (single source of truth: `trading/entry_provenance.py` — explicit `entrySource` wins; a manually *closed* engine trade is **not** excluded). The same exclusion applies to performance statistics and auditor collectors.
-- **Review state is preserved.** Before every nightly `set()`, settled decisions (`approved, modified, rejected, archived, expired, auto_applied` + timestamps, `user_notes`, `backtest_results`, `backtest_status`, `non_regression_checked`) are carried over onto the regenerated document, as are audit-suppression fields. Regeneration no longer resurrects decided candidates.
+- **Review state is preserved.** Before every nightly `set()`, settled decisions (`approved, modified, rejected, archived, expired, auto_applied, keep_as_is, backtest_buffer, fix_telemetry` + their `_at` timestamps, `user_notes`, `backtest_results`, `backtest_status`, `non_regression_checked`) are carried over onto the regenerated document, as are audit-suppression fields. Regeneration no longer resurrects decided candidates.
 
 ---
 
 ## 📋 The Candidate Observations Queue
 
-`GET /api/learning-candidates` returns pending observations; `GET /api/learning-candidates/stats` returns aggregate counts. Each row shows the symbol, the proposed parameter change with before/after evidence, confidence/supporting-sample information, and provenance (which trades/regimes produced it). There is no fixed category taxonomy and no client-generated `CAND-` ids — rows are keyed by their Firestore document / finding id.
+`GET /api/learning-candidates` returns **active-queue rows by default** — pending plus decided-but-not-archived statuses, excluding archived/expired/`keep_as_is`/`backtest_buffer`/`fix_telemetry` and resolved-auditor rows (use `?status=all|archived|expired|pending_review` for retained history; it is **not** pending-only). `GET /api/learning-candidates/stats` returns aggregate counts. Each row shows the symbol, the proposed parameter change with before/after evidence, confidence/supporting-sample information, and provenance (which trades/regimes produced it). There is no fixed category taxonomy and no client-generated `CAND-` ids — rows are keyed by their Firestore document / finding id.
 
 ---
 
@@ -51,10 +51,10 @@ flowchart TD
 ```
 
 - **`decision` ∈** `approved | modified | rejected | archived | expired | pending_review | keep_as_is | backtest_buffer | fix_telemetry` (lowercase, machine enums — the old uppercase `ACCEPT/REJECT` example was wrong).
-- `approved` allows the candidate's parameter change into the adaptive pipeline on its merits; it does **not** edit `bots.json` (learned writes land in VM-local `.adaptive.json` overrides — see [[View-Governance-Review]]).
+- `approved` **records the decision only** (status/notes/timestamps) — the dashboard endpoint emits no ledger record itself (its approved branch is a pass-through). Applied-changes emission and override application happen on the **bots side**: `LearningEngine.approve_finding()` → `applied_changes` → `_apply_approved_learning_changes()`. It never edits `bots.json` (learned writes land in VM-local `.adaptive.json` overrides — see [[View-Governance-Review]]).
 - `rejected` settles the row (preserved across regenerations). There is no separate "negative memory pool" — suppression is the settled status plus dedup keys.
 - Audit-origin rows mirror here automatically: deciding in `/audit-review` stamps `audit_status`/`suppressed_by_audit` on the twin learning row.
-- `keep_as_is` / `backtest_buffer` / `fix_telemetry` are exit-surface review outcomes (the observation is understood; the fix is elsewhere or later) — note the bots-side settled-status set does not include these three, a known small drift to be aware of when a row reappears.
+- `keep_as_is` / `backtest_buffer` / `fix_telemetry` are exit-surface review outcomes (the observation is understood; the fix is elsewhere or later) — the bots-side settled set **does** include all three, so their review state is preserved across regenerations like any other settled status.
 
 ---
 

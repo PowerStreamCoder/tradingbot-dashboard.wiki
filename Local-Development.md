@@ -47,12 +47,11 @@ cp .env.example .env
 # Port binding
 PORT=8080
 
-# Firestore Configuration
-# Set to GCP project ID for live cloud data, or leave empty for mock data
-FIRESTORE_PROJECT_ID=project-dfe26779-9849-4c97-9b6
+# Firestore: resolved via ADC / GOOGLE_CLOUD_PROJECT — there is no FIRESTORE_PROJECT_ID variable
+# GOOGLE_CLOUD_PROJECT=project-dfe26779-9849-4c97-9b6
 
-# Bot Control Proxy URL (Points to VM or local mock service)
-BOT_CONTROL_API_URL=http://localhost:8000
+# Bot Control Proxy URL (Points to VM or local mock service; VM API binds :8080)
+BOT_CONTROL_API_URL=http://localhost:8080
 BOT_CONTROL_API_KEY=local_dev_secret_key
 
 # Master Access Secret for Web UI Bypass (root secret for the TOTP login)
@@ -99,8 +98,8 @@ pytest tests/ -v
 # Run API endpoint tests only
 pytest tests/test_api.py -v
 
-# Run bot control and position closure tests
-pytest tests/test_bot_control.py tests/test_close_position.py -v
+# Run bot control and position-closure coverage
+pytest tests/test_bot_control.py tests/test_coverage_98_dashboard.py -v
 
 # Run with test coverage report
 pytest --cov=. --cov-report=term-missing

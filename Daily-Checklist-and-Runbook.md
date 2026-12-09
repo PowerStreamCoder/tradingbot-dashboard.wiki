@@ -13,7 +13,13 @@ The pre-market window runs on a fixed automation chain — verify each link rath
 | 08:30 | **Thesis Sentinel audit** (`sentinel-audit.timer`) re-scores open positions vs entry thesis | Review Tier-2 advisories on Bot Focus; decide `accept_exit` / `harvest_now` / `dismiss` (dismiss needs a reason). Flat bots suppress advisories. A `degraded` (non-FULL-quality) run publishes **no** baseline — do not trade on stale scores. |
 | 08:35 | **Live IB Gateway pre-open start** (`:4001`, 2FA-safe) | Confirm `:4001` listening. Paper quotes are read from this feed; if it is down at boot the fleet (correctly) refuses to start. |
 | 08:51 | **Fleet start** (`trading-bot-manager-start.timer`) | All 7 tiles → `RUNNING`, heartbeats <30s. |
-| — | Fleet health probe (read-only) | `IP=$(gcloud compute instances list --filter=name=trading-bot-vm --format='value(networkInterfaces[0].accessConfigs[0].natIP)')` then `ssh -i ~/.ssh/tradingbot_deploy i030983@$IP 'systemctl is-active trading-bot-manager; ps -eo cmd \| grep "[U]niversalSMABot.py" \| wc -l; systemctl list-timers --all \| grep trading-bot-manager'` — off-hours the healthy state is manager `active` with **0** bots (trading window 08:51–16:39 ET). ⚠️ Grep must be `UniversalSMABot.py`; stale docs saying `launcher.py` always report 0. |
+| — | Fleet health probe (read-only) | See the probe command block below the table. ⚠️ Grep must be `UniversalSMABot.py`; stale docs saying `launcher.py` always report 0. |
+
+```bash
+IP=$(gcloud compute instances list --filter=name=trading-bot-vm --format='value(networkInterfaces[0].accessConfigs[0].natIP)')
+ssh -i ~/.ssh/tradingbot_deploy i030983@$IP 'systemctl is-active trading-bot-manager; ps -eo cmd | grep "[U]niversalSMABot.py" | wc -l; systemctl list-timers --all | grep trading-bot-manager'
+```
+Off-hours the healthy state is manager `active` with **0** bots (trading window 08:51–16:39 ET).
 
 ### Pre-Market Checklist (continued)
 
@@ -29,13 +35,14 @@ The pre-market window runs on a fixed automation chain — verify each link rath
 |:--|:--|:--:|:--:|:--:|--:|
 | `NVDA-SMA5-200` | **RUNNING** | $146.50 (+2.14%) | BULL | 2/5 | +$450.00 |
 
-- **`RUNNING` (Green)**: Process is healthy, communicating with IBKR, and updating Firestore every 30 seconds.
-- **`STOPPED` (Gray)**: Bot service has intentionally stopped (e.g. market close, manual pause, or outside market hours).
-- **`UNKNOWN` (Yellow/Red)**: Heartbeat has not updated in >2 minutes. Possible causes: VM network dropout, IBKR API gateway freeze, or Firestore permission issue.
+- **`RUNNING` (Green)**: Process is healthy, communicating with IBKR, and updating Firestore every 60 seconds.
+- **`PAUSED`**: Manager stopped or `is_trading=false` (market close, manual pause, or outside market hours).
+- **`OFFLINE` (Yellow/Red)**: Heartbeat has not updated in >5 minutes (300s). Possible causes: VM network dropout, IBKR API gateway freeze, or Firestore permission issue.
+- **`DISABLED`**: Bot disabled via bot control — see [[Bot-Control-Protocol]].
 
 ---
 
-## 🔔 2. Market Open (09:30 – 10:00 EST)
+## 🔔 2. Market Open (09:30 – 10:00 ET)
 
 The opening 30 minutes experience peak spread widening, order imbalances, and heightened volatility.
 
@@ -53,7 +60,7 @@ The opening 30 minutes experience peak spread widening, order imbalances, and he
 
 ---
 
-## ☀️ 3. Intraday Active Monitoring (10:00 – 15:45 EST)
+## ☀️ 3. Intraday Active Monitoring (10:00 – 15:00 ET)
 
 Intraday supervision focuses on risk bounds, covered call overlays, and adaptive governance drift.
 
@@ -64,7 +71,7 @@ flowchart TD
     B -- Yes --> C["Check VM & SSH logs<br/>Restart via Bot Control if hung"]
     B -- No --> D{"Drawdown > Max Limit?"}
     D -- Yes --> E["Evaluate Pause or Flatten"]
-    D -- No --> F{"Governance Drift > ±30%?"}
+    D -- No --> F{"Governance Drift > ±35%?"}
     F -- Yes --> G["Review /governance-review<br/>Clamp drift threshold"]
     F -- No --> H["Session Normal"]
 ```
@@ -84,7 +91,7 @@ Market close requires confirming end-of-day order execution, the overnight-carry
 
 | Step | Time (ET) | Task & Verification |
 |:---|:---|:---|
-| **1. Stop New Entries** | 15:30–15:45 | New entries stop in the last 60 min (overnight-entry cutoff, #607). Verify no new buckets initiate. Friday/early-close: carry only with ≥1.5R cushion. |
+| **1. Stop New Entries** | 15:00 (12:00 on 13:00 early-close days) | New entries stop 60 minutes before the close (overnight-entry cutoff, #607). Verify no new buckets initiate. Friday/early-close: carry only with ≥1.5R cushion. |
 | **2. Overnight Carry Check** | 16:00 | Every overnight hold must pass the #607 gate (median gap ≤ 0.75× stop width, fresh realtime quote) and have a valid broker-side stop. Holds that fail are exited by the engine — investigate any surprise overnight exit in `/audit-review`. |
 | **3. Swing Positions Check** | 16:00 | Confirm swing buckets held overnight have valid broker-side stop orders attached. |
 | **4. Option Expirations** | 16:05 | For contracts expiring today, verify assignment or worthless expiration status in the option overlay panel. |
@@ -97,7 +104,7 @@ Market close requires confirming end-of-day order execution, the overnight-carry
 
 After market hours, automated engines prepare the next trading day:
 1. **Trade Log Auditor (`16:45 ET`)**: 25 integrity/anomaly/trade-logic checks → `/audit-review`. HIGH findings alert immediately (rate-limited); medium/low roll into the daily verification digest.
-2. **StockPicker Screener**: multi-symbol screening on S&P 500 / Russell 2000 universe with momentum, liquidity, and NewsAPI / Finnhub sentiment. Outputs top picks to `/stockpicker`. Provisioning is now zero-config (full `bot_params` forwarded to the VM) — see [[View-StockPicker]].
+2. **StockPicker Screener**: news-driven multi-symbol screening (candidates ranked from NewsAPI/Finnhub/AlphaVantage/SEC/Yahoo sources — no fixed index universe) with momentum, liquidity, and sentiment. Outputs top picks to the StockPicker tab (`/bot-focus?show=stockpicker`). Provisioning is now zero-config (full `bot_params` forwarded to the VM) — see [[View-StockPicker]].
 3. **Nightly Learning Engine (`23:00 ET`)**: evaluates closed trades across regimes, writes candidate improvements to `learning_candidates` (manual entries and resolved audit findings excluded). Review in `/learning-review` before the 08:30 sentinel run.
 
 ---

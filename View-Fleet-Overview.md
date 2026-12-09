@@ -1,130 +1,114 @@
-# 🌐 Fleet Overview & Multi-Bot Portfolio (`/`)
+# 🌐 Fleet Overview — Bot Selector & Performance Tiles (`/dashboard`, `/bot-focus`)
 
-The **Fleet Overview** (`/` or `/dashboard`) is the executive control panel of the TradingBot platform. It aggregates telemetry across all active algorithmic trading bots into a single unified view.
+> [!IMPORTANT]
+> **Page identity (corrected Dec 2026 review):** there is **no standalone fleet-grid page**. `/` is intercepted by the login middleware; `/dashboard`, `/bot-focus`, and `/nvda-focus` all serve the **Bot Focus** page (`templates/bot_focus.html` + `static/js/bot_focus.js`). `/bot/{bot_id}` 302-redirects to `/bot-focus?bot={bot_id}`. Fleet-level navigation is the **bot selector dropdown** on that page. The executive KPI-card grid lives on **P&L Reporting** (`templates/index.html` at `/pnl-reporting`) — see [[View-PnL-Reporting]].
 
 ---
 
 ## 🖥️ Layout & Visual Anatomy
 
-### 📊 Fleet KPI strip
-
-| 💰 Total Capital | 📈 Unrealized P&L | ✅ Realized P&L |
-|:--:|--:|--:|
-| **$125,450.00** | **+$1,240.50** ▲ | **+$680.00** ▲ |
-| 🏆 **Net P&L** | 🎯 **Win Rate** | ⚡ **Fleet Sharpe** |
-| **+$1,920.50** | **68.4%** | **2.14** |
-
-> Values above are an illustrative reading of the six cards; definitions and formulas are in **Core Metric Cards** below.
-
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart TB
-    subgraph Grid["🤖 Symbol fleet grid — one card per bot (7 enabled)"]
-        direction LR
-        C1["NVDA 🟢 RUNNING<br/>$146.50 +2.1% · BULL<br/>██░░░ 2/5 · +$650"]
-        C2["IWM 🟢 RUNNING<br/>$224.10 −0.4% · NEUTRAL<br/>█░░░░ 1/5 · −$40"]
-        C3["MSFT 🟢 RUNNING<br/>$428.80 +0.8% · BULL<br/>███░░ 3/5 · +$380"]
-        C4["CAT 🟢 RUNNING<br/>$412.30 +0.3% · BULL<br/>██░░░ 2/5 · +$210"]
+    subgraph Top["Top bar — bot selector · status pill · macro state"]
+        SEL["🤖 Bot selector (7 enabled bots)<br/>ACTIVE · PAUSED · OFFLINE · DISABLED"]
     end
-    subgraph Grid2["🤖 Fleet grid — continued + 🚨 emergency controls"]
+    subgraph Main["Bot Focus body (per selected bot)"]
         direction LR
-        C5["QQQ 🟢 RUNNING<br/>$612.75 +1.2% · BULL<br/>██░░░ 2/5 · +$340"]
-        C6["AFRM 🟡 STOPPED<br/>$64.20 −1.1% · BEAR<br/>░░░░░ 0/5 · $0"]
-        C7["INSW 🟢 RUNNING<br/>$58.90 +0.6% · NEUTRAL<br/>█░░░░ 1/5 · +$85"]
-        EM["🚨 Fleet emergency<br/>Cancel-all · Flatten-all · Clear"]
+        TILES["📊 Performance tiles<br/>Today P&L · Net P&L · Trades · Win Rate<br/>Sharpe · Max Drawdown"]
+        CHART["📈 1h line chart<br/>Price + SMA 5/20/200 overlays<br/>50b / 100b / 200b range"]
+        POS["📦 Active Position & Orders<br/>Last-25 trade history"]
     end
-    subgraph Bottom["Fleet telemetry"]
-        direction LR
-        Curve["📈 Intraday equity curve<br/>(1m aggregation)"]
-        Fills["⚡ Recent fleet fills — last 25<br/>time · symbol · side · qty<br/>fill · signal · slippage · status"]
+    subgraph Side["Right column"]
+        PARAMS["🎛️ Strategy parameters<br/>incl. Opportunity Entry Quality"]
+        LOGS["📜 Logs (All / Info / Warn / Error)"]
+        CTRL["🚨 Controls<br/>Enable · Graduate · Reset to Config<br/>Pause All Bots · Fleet emergency"]
     end
-    Grid --> Grid2 --> Bottom
+    SEL --> TILES --> CHART --> POS
+    Main --> Side
     classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
     classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
     classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
-    classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
-    class C1,C2,C3,C4,C5,C7 engine
-    class C6 warn
-    class EM danger
-    class Curve,Fills store
+    class SEL cloud
+    class TILES,CHART,POS engine
+    class PARAMS,LOGS store
+    class CTRL danger
 ```
 
-> **How to read it:** KPI strip (above) → per-symbol cards (status, regime, bucket allocation, P&L) → equity curve and the cross-fleet fill tape. Fleet emergency controls (🆕) sit in the header area — see below. Card readings are illustrative; live values come from `GET /api/bot-overview`.
+> **How to read it:** pick a bot in the selector → its performance tiles, 1h chart, positions/orders, parameters, and logs update. There are no per-bot cards with FOCUS/PAUSE buttons; Pause/Restart are fleet-wide (see [[Bot-Control-Protocol]]).
 
 ---
 
-## 📊 Core Metric Cards
+## 📊 Core Metric Tiles (Bot Focus) & Executive KPI Cards (P&L Reporting)
 
-The top dashboard row presents instantaneous capital and execution statistics:
+The two surfaces show *different* card sets — do not conflate them:
 
-| Card | Computation & Source | Meaning | Example reading |
-|:---|:---|:---|--:|
-| 💰 **Total Capital** | Sum of allocated capital across active bot instances (resolved from `bot_overview` + bot params) | Total equity committed to algorithmic strategies. | $125,450.00 |
-| 📈 **Unrealized P&L** | Mark-to-market: open fills vs live IBKR tick prices | Paper profit or loss on current floating positions. | +$1,240.50 ▲ |
-| ✅ **Realized P&L** | Cumulative closed-trade P&L for the current session (includes option premium) | Locked-in profits or losses realized today. | +$680.00 ▲ |
-| 🏆 **Net P&L** | `Unrealized P&L + Realized P&L − Estimated Commissions` | True net session performance. | **+$1,920.50** |
-| 🎯 **Win Rate** | `Winning Closed Trades ÷ Total Closed Trades × 100` | Strategy hit rate across the fleet. | 68.4% |
-| ⚡ **Fleet Sharpe** | `(Fleet return − risk-free rate) ÷ portfolio σ × √252` — see [[View-Performance-Scorecard]] | Risk-adjusted efficiency of the combined portfolio. | 2.14 |
+### Bot Focus performance tiles (per selected bot)
 
----
+| Tile | Computation & Source | Meaning |
+|:---|:---|:---|
+| 📈 **Today P&L** | Session realized + unrealized for the selected bot | Today's result for this bot. |
+| 🏆 **Net P&L** | Cumulative net P&L for the selected bot (net of costs) | Bot's overall result. |
+| 🔢 **Trades** | Closed-trade count in scope | Sample size behind the tile. |
+| 🎯 **Win Rate** | Winning closed trades ÷ total closed trades | Hit rate (manual entries excluded unless included — see [[View-Performance-Scorecard]]). |
+| ⚡ **Sharpe Ratio** | Daily excess returns vs 4.5% annual risk-free (converted daily), ×√252 | Risk-adjusted efficiency; suppressed until ≥20 daily observations. |
+| 📉 **Max Drawdown** | Worst peak-to-trough decline in scope | Downside actually realised. |
 
-## 🤖 Symbol Fleet Grid
+### Executive KPI grid (P&L Reporting page, `templates/index.html`)
 
-Each bot in the fleet is represented by a responsive card updating in real time:
+| Card | Sub-values shown |
+|:---|:---|
+| 💰 **Net Asset Value (NAV)** | NAV growth; starting NAV |
+| 🏆 **Net Total P&L** | Realized split; unrealized split |
+| 🎯 **Profit Factor & Win Rate** | Profit factor; win rate; total trades |
+| 📊 **Alpha vs S&P 500 (SPY)** | Bot return; SPY return |
+| ⚡ **Sharpe & Max Drawdown** | Sharpe; drawdown; Sortino |
+| 🧾 **Free Cash & Margin** | Free cash; cash buffer; margin utilisation |
 
-### Card Elements:
-1. **Header & Status Indicator**:
-   - Bot Identifier (e.g. `NVDA-SMA5-200`). The fleet is the 7 enabled bots in `tradingbot-config/bots.json` (IWM, NVDA, MSFT, CAT, QQQ, AFRM, INSW) — all paper profile.
-   - Status Badge: `RUNNING` (active loop), `STOPPED` (inactive), `UNKNOWN` (heartbeat timeout). A single offline bot must **not** mark the whole fleet paused (#188): fleet-level pause state is derived only from bots that actually report it.
-2. **Current Market Regimes**:
-   - **`BULL` (Green)**: Fast SMA > Medium SMA > Trend SMA. Long entries active.
-   - **`NEUTRAL` (Yellow)**: Mixed indicators. Limited entries if neutral trading is enabled in `bots.json`.
-   - **`BEAR` (Red)**: Downward trend. New long entries blocked; trailing stop protection active.
-   - **`VOLATILE` (Purple)**: ATR or standard deviation threshold exceeded. Order size scaled down.
-3. **Bucket Allocation Bar**:
-   - Visual progress bar showing deployed capital tranches (e.g. `██░░░ 2/5 buckets deployed`).
-4. **Action Buttons**:
-   - **`FOCUS`**: Navigates directly to the symbol's dedicated [[View-Bot-Focus]] view.
-   - **`PAUSE`**: Immediately sends a pause RPC command to suspend new entries for this bot.
+> Older wiki revisions invented a six-card "Total Capital / Unrealized / Realized / Net / Win Rate / Fleet Sharpe" strip with example dollar values — **that strip does not exist in the UI**. The tables above are the cards the templates actually render.
 
 ---
 
-## 📈 Fleet Intraday Equity Curve
+## 🤖 Bot Selector & Statuses
 
-- Displays the cumulative fleet P&L trajectory throughout the active trading day.
-- Rendered using responsive canvas charting.
-- Re-calculated at every polling tick by summing individual bot P&L snapshots.
+### Selector statuses (actual `bot_focus.js` states)
 
----
+| Status | Meaning |
+|:---|:---|
+| 🟢 **ACTIVE** | Heartbeat fresh (≤300s), bot trading-enabled. |
+| ⏸️ **PAUSED** | Manager stopped / `is_trading=false` (market closed, fleet pause, or per-bot disable path). |
+| 🔴 **OFFLINE** | Heartbeat age >300s — process/network/Firestore trouble. |
+| ⛔ **DISABLED** | Bot disabled via bot control. |
 
-## ⚡ Recent Fleet Fills Table
+A single offline bot must **not** mark the whole fleet paused (#188).
 
-- Displays the last 25 orders executed across the entire fleet.
-- **Key Columns**:
-  - `Time`: Execution timestamp (EST).
-  - `Symbol`: Ticker.
-  - `Side`: `BUY` / `SELL` (or `BOT_CALL` / `SLD_CALL` for option overlays).
-  - `Qty`: Number of shares or option contracts.
-  - `Fill Price`: Actual price reported by IBKR execution report.
-  - `Signal Price`: Price at which the bot algorithm generated the signal.
-  - `Slippage`: Benchmarked from the **arrival mid** (#499-faithful execution metrics; requires arrival quotes — unmeasured cells stay unmeasured, never faked as zero).
-  - Manual dashboard entries are excluded from fleet statistics (win rate, P&L pillars) unless explicitly included.
-  - `Status`: `CONFIRMED` (verified against broker), `FALLBACK` (signal price used), `PENDING`.
+### Market regimes (coarse: BULL / BEAR / NEUTRAL — there is no VOLATILE regime)
 
----
+| Regime | Gate (summary) |
+|:---|:---|
+| 🟢 **BULL** | Price above SMA20/SMA200, SMA5>SMA20, slope deadbands pass, `vol_ok`, confirmation hysteresis |
+| 🔴 **BEAR** | Mirror downside conditions (new longs blocked; stops manage exits) |
+| 🟡 **NEUTRAL** | Mixed conditions **or** volatility gate fails (`vol_ok` false → BULL/BEAR blocked to NEUTRAL) |
 
-## 🚨 Fleet Emergency Bar (🆕 #166/#493)
+## 📈 Price Chart
 
-The overview carries compact fleet emergency controls: **Cancel-All** (typed confirmation), **Flatten-All** (requires the active halt, else `409`), and **Clear**, backed by `GET /api/bot-control/fleet/status`. The kill-switch ledger is restart-proof and bots ack on heartbeat (~5s). Reach for it before per-symbol flattening when the *fleet* is the problem — see [[Emergency-Procedures]].
+Per-symbol **1-hour line chart** (title "Price Chart: SYMBOL 1h") with Price + SMA 5/20/200 datasets and **50b / 100b / 200b** range buttons. There is no 1m/5m candlestick toggle and no execution-marker dataset. See [[View-Bot-Focus]] §1.
+
+## ⚡ Trade History (per bot — "Last 25 trades")
+
+Bot Focus shows the **selected bot's** last 25 trades with columns: SEQ · MODE · SYMBOL · ENTRY $ · ENTRY TIME · EXIT $ · EXIT TIME · STOCK P&L · OPTION P&L · TOTAL P&L · OPTIONS · SIDE · QTY · REASON · ACTIONS. There is no cross-fleet fill tape and no CONFIRMED/FALLBACK/PENDING status column on this page; execution-quality measurement (arrival-mid slippage, #499) lives in [[View-Performance-Scorecard]] and [[View-Audit-Review]], and manual-entry exclusion applies there (P&L statements include all trades).
+
+## 🚨 Fleet Emergency Controls (🆕 #166/#493)
+
+Header emergency controls: **Cancel-All** (checkbox confirmation), **Flatten-All** (typed `FLATTEN ALL`; requires the active halt, else `409`), and **Clear** (typed `CLEAR`), backed by `GET /api/bot-control/fleet/status`. The kill-switch ledger is restart-proof and bots ack on heartbeat (~5s). Reach for it before per-symbol flattening when the *fleet* is the problem — see [[Emergency-Procedures]].
 
 ## ⚙️ Backend Data Pipeline & Polling
 
-- **Template**: `templates/index.html`
-- **JavaScript Engine**: `static/js/dashboard.js`
-- **Backend Route**: `GET /api/bot-overview`
-- **Firestore Source**: `bot_overview` collection
-- **Update Frequency**: Default 15 seconds (configurable via the header dropdown)
-- **DOM Optimization**: Updates use diffing on `dataset.lastContent` to avoid unnecessary repaints.
+- **Template**: `templates/bot_focus.html` · **JS**: `static/js/bot_focus.js` (shared helpers in `utils.js`; polling constants fixed in `static/js/config.js` — overview 15s, tables/logs 30s, charts 60s; there is no header refresh dropdown on this page)
+- **Backend routes**: `GET /api/bot-overview`, `GET /api/bot-status/{symbol}`, `GET /api/historical-bars/{symbol}?bars=200`, `GET /api/logs`, `GET /api/bot-metrics/{bot_id}`
+- **Firestore sources**: `bot_overview`, `bot_status`, `historical_bars`, `trades`, `bot_logs`
+- **DOM updates**: `utils.js` compares `textContent` before writing; `bot_focus.js` guards whole panes (tbody/logs) with `dataset.lastContent` — see [[Architecture-Deep-Dive]] §3
 
 ---
 *Next: Explore in-depth symbol telemetry in [[View-Bot-Focus]].*

@@ -90,7 +90,7 @@ Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper prof
 | **CAT** | TOTAL_RETURN | Off (long + short capable) | Shadow label (Phase 3a) |
 | **QQQ** | INCOME | On | **Off** |
 | **AFRM** | TOTAL_RETURN | Off | Shadow (Phase 2b) |
-| **INSW** | GROWTH track | Off | Shadow (Phase 2b) |
+| **INSW** | TOTAL_RETURN (`strategy_track`: GROWTH) | Off | Shadow (Phase 2b) |
 
 > [!NOTE]
 > Canonical registry is `tradingbot-config/bots.json` (7 bots). The dashboard's bundled mirror `config/bots.json` still lists 6 (no INSW) — load order prefers the sibling config repo, then the mirror, then Firestore-provisioned entries, so the fleet renders correctly, but mirror drift is worth knowing when debugging a missing tile locally.
@@ -114,13 +114,13 @@ Each symbol operates with:
 
 ### 2. Dashboard Views
 - [[View-Fleet-Overview]] — Multi-bot aggregate portfolio (`/`)
-- [[View-Bot-Focus]] — Symbol deep dive, candlestick charts, and buckets (`/bot-focus`)
+- [[View-Bot-Focus]] — Symbol deep dive, 1h price chart, and positions (`/bot-focus`)
 - [[View-Performance-Scorecard]] — Institutional benchmarking & SEC 605/606 (`/performance`)
 - [[View-Agent-Efficiency]] — Agent scorecards, CF attribution, opportunity quality (`/agent-efficiency`) 🆕
 - [[View-Audit-Review]] — Trade Log Auditor runs & findings (`/audit-review`) 🆕
 - [[View-Governance-Review]] — Adaptive action ledger and threshold adjustments (`/governance-review`)
 - [[View-Learning-Review]] — Nightly ML candidate review & regime analysis (`/learning-review`)
-- [[View-StockPicker]] — Scanner, sentiment analysis, and bot provisioning (`/stockpicker`)
+- [[View-StockPicker]] — Scanner, sentiment analysis, and bot provisioning (`/bot-focus?show=stockpicker`)
 - [[View-PnL-Reporting]] — Statements, commission drag, and broker reconciliation (`/pnl-reporting`)
 
 ### 3. Architecture & Data Plane

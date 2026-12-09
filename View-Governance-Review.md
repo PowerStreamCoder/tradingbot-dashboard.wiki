@@ -12,17 +12,17 @@ Agents (Orchestrator, AdaptiveEntry, AdaptivePnL, AdaptiveCoveredCall, AdaptiveF
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
     A["Agents propose nudge"] --> B{"Write gate<br/>clamps · step · provenance<br/>CF coverage · mode/kill-switch"}
-    B -- "Pass" --> D["Persist to VM-local<br/>`<symbol>.adaptive.json`"]
+    B -- "Pass" --> D["Persist to VM-local<br/>symbol.adaptive.json"]
     B -- "Blocked (reason logged)" --> E["Counted in governance<br/>alerts / blocked_writes"]
-    D --> F["`applied_changes` + `adaptive_action_log`<br/>(operator-feedback contract)"]
+    D --> F["applied_changes + adaptive_action_log<br/>(operator-feedback contract)"]
     F --> G["Governance Review + Agent Efficiency"]
 ```
 
 Key semantics an operator must know:
 
 - **Writes go to VM-local runtime overrides**, never to git-tracked `bots.json`. `Reset Overrides` discards them and reverts to canonical config; stale/derived keys in an override file are stripped with a warning so a learning artifact can never crash startup.
-- **`feedback_mode`** ∈ `active | shadow | recommend_only` (any other value, incl. legacy `off`, is treated as kill-switched). Per-symbol pause/resume (`pause_symbol_learning`) and a global kill switch exist.
-- Every write must carry **provenance** (`feedback_require_provenance_for_write=True`): config fingerprint, linked entry order id, reconciliation state, CF attribution mode. Missing provenance, non-finite values, out-of-clamp values, oversized steps (>15% internal / 20% configured), or CF coverage below the write gate **block the write** — with the reason surfaced in governance health.
+- **`feedback_mode`** ∈ `active | shadow | recommend_only`; the legacy value `off` is also kill-switched. (Unknown values are *not* treated as kill-switched by current code — only the exact `off`.) Per-symbol pause/resume (`pause_symbol_learning`) and a global kill switch exist.
+- **Blocking write-gate checks**: finite value, absolute clamp band, per-write step (`max(15% internal floor, configured 20% default)`), config fingerprint (`feedback_require_provenance_for_write=True`), sufficient fresh outcomes/seed provenance, and CF coverage **only when configured >0**. Missing/blocked writes are counted with reasons in governance health. (Linked entry order id, reconciliation state, and CF mode are *stamped* into resolved-action provenance for audit — they are not all independent blocking conditions.)
 - Outcomes are scored with **counterfactual attribution** (Shapley-style contributions preferred; per-action `realized_r` from canonical all-legs net P&L otherwise), Bayesian Jeffreys step sizing, and profit-factor pull-back guards. Dedup is deterministic per action+entry+stage, so replays cannot double-log.
 
 ---
@@ -53,8 +53,10 @@ Sourced from `applied_changes` (dashboard view) + `adaptive_action_log` (canonic
 
 | 🕒 Timestamp | Symbol | Parameter | Old | New | Drift % | Agent | Reason |
 |:--|:--|:--|--:|--:|--:|:--|:--|
-| 10:12:45 | NVDA | `trailing_stop_pct` | 0.025 | 0.021 | −16.0% | Feedback | Vol ↑ |
-| 09:45:10 | IWM | `profit_target_pct` | 0.040 | 0.045 | +12.5% | PnL Agent | Momentum |
+| 10:12:45 | NVDA | `trailing_stop_pct` | 0.025 | 0.021 | −16.0% | AdaptiveFeedbackEngine | Vol ↑ |
+| 09:45:10 | IWM | `profit_target_pct` | 0.040 | 0.045 | +12.5% | AdaptivePnLAgent | Momentum |
+
+> Illustrative rows; governed parameters are the six hard-clamped keys listed in §2 (agent names are the real `AdaptiveFeedbackEngine` / `AdaptivePnLAgent` / …).
 
 ---
 
@@ -70,7 +72,7 @@ The offline laboratory (`tradingbot-tools`) periodically generates macro proposa
 
 ## ⏪ Rollback & Override Protocol
 
-1. Click **`Reset Overrides`** in the Bot Focus drawer (or `POST /api/bot-control/bots/{name}/reset-override`).
+1. Click **Reset to Config** in the Bot Focus header (or `POST /api/bot-control/bots/{name}/reset-override`).
 2. The bot discards VM-local adaptive overrides and reverts to `bots.json` + profile values.
 3. The override is audit-logged; feedback records in `pending_verification` resolve to `reverted` when the rollback is measured.
 

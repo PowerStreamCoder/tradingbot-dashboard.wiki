@@ -20,7 +20,10 @@ flowchart TD
 ### 1. Run Automated Incident Diagnostics
 From the root workspace or `tradingbot-tools`:
 ```bash
-python3 ../tradingbot-tools/scripts/diagnose_incident.py -q "<error message or symptom>"
+# from the workspace root:
+python3 tradingbot-tools/scripts/diagnose_incident.py -q "<error message or symptom>"
+# from inside tradingbot-tools/:
+python3 scripts/diagnose_incident.py -q "<error message or symptom>"
 ```
 This queries the codebase knowledge graph and returns known historical fixes.
 
@@ -30,12 +33,12 @@ This queries the codebase knowledge graph and returns known historical fixes.
 
 ### Trap 1: UI Elements Not Updating Despite Fresh Backend Data
 - **Symptom**: Polling occurs, but numbers on screen remain stale.
-- **Root Cause**: The DOM diffing helper `updateElement()` compares incoming values against `el.dataset.lastContent`. If types or string representations match improperly, repainting is suppressed.
-- **Remediation**: In `static/js/bot_focus.js`, clear `delete el.dataset.lastContent` before rendering or add a `forceUpdate=true` parameter.
+- **Root Cause**: There is no global dedup helper. `utils.js` `updateElement()` skips writes when `textContent` is unchanged, while `bot_focus.js` has its own `updateElement()` that writes unconditionally and instead guards whole containers (tbody/log panes) with `el.dataset.lastContent`. A matching `lastContent` string therefore suppresses a whole-pane re-render even when sub-fields changed. There is **no `forceUpdate` flag** anywhere.
+- **Remediation**: In `static/js/bot_focus.js`, clear the specific container's `delete el.dataset.lastContent` before rendering that pane (or force the container re-render); for plain fields, just set `textContent` directly.
 
 ### Trap 2: Technical Chart SMA Line Broken or Misplaced
 - **Symptom**: Candlesticks render properly, but the SMA 5, SMA 20, or SMA 200 line disappears or offsets horizontally.
-- **Root Cause**: In chart libraries, SMA datasets must match the exact array length of the candlestick timestamps. If padding is added to one array without matching the other, indices drift.
+- **Root Cause**: In chart libraries, SMA datasets must match the exact array length of the price timestamps. If padding is added to one array without matching the other, indices drift.
 - **Remediation**: Verify `smaArray.length === bars.length`. Pad initial bars with `null` or extrapolate the first available calculation.
 
 ### Trap 3: Button Click Handlers Dead After Refresh Cycle
@@ -43,17 +46,17 @@ This queries the codebase knowledge graph and returns known historical fixes.
 - **Root Cause**: Event listeners added directly to innerHTML elements are destroyed when the parent container's `innerHTML` is overwritten.
 - **Remediation**: Always attach event listeners through `attachEventListeners()` or use event delegation on persistent parent containers (`document.addEventListener('click', ...)`).
 
-### Trap 4: Bot Tile Shows `UNKNOWN` (Heartbeat Stale)
-- **Symptom**: Dashboard tile shows yellow or red `UNKNOWN`.
-- **Root Cause**: The bot runtime writes to Firestore collection `bot_status` every 30 seconds. If `last_heartbeat` is $>120\text{ seconds}$ old, the bot is flagged as disconnected.
+### Trap 4: Bot Tile Shows `OFFLINE` (Heartbeat Stale)
+- **Symptom**: Dashboard tile shows yellow/red `OFFLINE` (or a bot looks frozen).
+- **Root Cause**: The bot runtime writes to Firestore `bot_status` every **60 seconds** (`heartbeat_interval_seconds = 60`). If `last_heartbeat` is **>300 seconds** old the dashboard derives `offline`.
 - **Remediation**:
-  1. SSH into VM: `gcloud compute ssh tradingbot-vm`.
-  2. Check systemd unit: `sudo systemctl status tradingbot-nvda.service`.
-  3. Inspect logs: `journalctl -u tradingbot-nvda.service -n 50 --no-pager`.
+  1. SSH into VM: `gcloud compute ssh trading-bot-vm`.
+  2. Check the single fleet manager unit (there are no per-bot `tradingbot-nvda.service` units): `sudo systemctl status trading-bot-manager.service`.
+  3. Inspect logs: `journalctl -u trading-bot-manager.service -n 50 --no-pager`.
 
 ### Trap 5: Manual Order Fails with HTTP `409 Conflict`
 - **Symptom**: Operator clicks "Create Position" or "Close Bucket" and receives error code 409.
-- **Root Cause**: **Market Hours Protection** (Issue #98). Orders are strictly blocked outside Regular Trading Hours (09:30 - 16:00 EST).
+- **Root Cause**: **Market Hours Protection** (Issue #98). Orders are blocked outside the trading session (09:30–16:00 **ET**, 13:00 ET on early-close sessions, excluding weekends/holidays).
 - **Remediation**: Verify the Market Status indicator in the top header. Manual intervention outside RTH is prohibited by design to prevent illiquid slippage.
 
 ### Trap 6: Alert Storms, Missing Alerts, and the Two Different Send Paths
@@ -87,7 +90,7 @@ This queries the codebase knowledge graph and returns known historical fixes.
 Each bucket has its own independent entry price, trailing stop-loss, and profit target.
 
 ### Q: Why does the Performance Scorecard show "N/A" for letter grades?
-**A:** Under institutional data integrity rules (`services/performance_engine.py`), letter grades and annualized Sharpe/Sortino ratios are suppressed until a minimum statistical sample of closed trades (minimum 20 trades across 5 trading days) is accumulated. This prevents deceiving operators with statistically meaningless small-sample numbers.
+**A:** Under institutional data integrity rules (`services/performance_engine.py`) three distinct gates apply: the **letter grade** needs ≥10 closed trades across ≥10 trading days engine-wide (per-bot grade: ≥5 trades in scope); **annualized Sharpe/Sortino/Calmar** additionally need ≥20 distinct daily observations. Until then grades/ratios show `N/A` — this prevents deceiving operators with statistically meaningless small-sample numbers.
 
 ### Q: What is the ±35% drift boundary?
 **A:** A **clamp**, not a reject gate: learned thresholds persisted from a baseline are clamped to `[0.65, 1.35] × baseline`. The binding safety gates are elsewhere — absolute per-parameter clamps (e.g. break-even lock R ∈ [0.5, 2.0]), a per-write step limit, provenance/CF-coverage requirements, and the feedback kill-switch/shadow modes. There are no 20/30/35% dashboard badge bands. See [[View-Governance-Review]].

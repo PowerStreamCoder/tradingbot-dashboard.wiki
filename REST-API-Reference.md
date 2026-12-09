@@ -3,7 +3,7 @@
 The **TradingBot Dashboard** exposes **~90 routes** in its single FastAPI app (`tradingbot-dashboard/main.py`, no separate routers) — UI pages, telemetry APIs, bot-control proxies, and the newer agent-efficiency / audit / sentinel surfaces. All routes below were verified against the code on 9 Dec 2026. 🆕 marks surfaces added or materially changed since 19 Nov 2026.
 
 > [!NOTE]
-> **Access model:** unauthenticated page hits get the login HTML; unauthenticated `/api/*` hits get `401`. Public bypasses: `/static`, `/authenticate`, `GET /api/health`, `GET /api/bot-configs`, `GET /api/bot-params*`, `GET /api/historical-bars/*`, `GET /api/logs`, learning-candidates GET/stats, `GET /api/option-events/*`, current-profile, verify-flatness, OPTIONS. The sentinel-internal path is token-guarded (not session). All other machine-writer endpoints now require a session **or** a valid `X-API-Key` — the old blanket exemption for bot writers is gone.
+> **Access model:** unauthenticated page hits get the login HTML; unauthenticated `/api/*` hits get `401`. Public bypasses: `/static`, `/authenticate`, `GET /api/health`, `GET /api/bot-configs`, `GET /api/bot-params*`, `GET /api/historical-bars/*`, `GET /api/logs`, learning-candidates GET/stats, `GET /api/option-events/*`, current-profile, verify-flatness, OPTIONS. The sentinel-internal path is token-guarded (not session). All other machine-writer endpoints now require a session **or** a valid `X-API-Key` — with **one deliberate exception**: `POST /api/logs/update` is in `MACHINE_WRITE_PATHS` and remains **unauthenticated by design** (the bot's log client holds no session). The sentinel-internal path is token-guarded instead.
 
 ---
 
@@ -33,7 +33,7 @@ Google Authenticator **TOTP** login (6-digit, 30s step, ±1 step tolerance), con
 | `GET /api/bot-status/{symbol}` | Heartbeat + strategy state for one bot (incl. `thesis_advisory` when pending). |
 | `GET /api/bot-configs` | Public registry view (canonical `tradingbot-config/bots.json`, mirror fallback, Firestore-provisioned merge). |
 | `GET /api/bot-params/{symbol}`, `GET /api/bot-params` | Resolved per-bot parameters incl. runtime adaptive overlays + effective thresholds. |
-| `GET /api/historical-bars/{symbol}` | OHLCV + SMA (5/20/200). `timeframe=1m\|5m`, `limit`. |
+| `GET /api/historical-bars/{symbol}` | OHLCV + SMA (5/20/200), **1-hour** bars. Param `bars` (default 50, max 250; frontend uses `?bars=200`). |
 | `GET /api/logs` | Firestore log stream. `botId`, `limit`, `level`. |
 | `GET /api/bot-metrics/{bot_id}` | Per-bot metrics bundle. |
 | `GET /api/trade-history`, `GET /api/trade-history/all` | Closed+open trades. `symbol`, `limit`, `mode` filters. |
@@ -41,7 +41,9 @@ Google Authenticator **TOTP** login (6-digit, 30s step, ±1 step tolerance), con
 | `GET /api/option-events/{entry_order_id}` | Option lifecycle for an entry, with mark provenance → displayed P&L confidence (`LIVE\|STALE\|MODEL\|UNMARKED`). |
 
 ### 🆕 Machine-writer endpoints (session or `X-API-Key` required)
-`POST /api/bot-overview/update` · `POST /api/bot-overview/delete-bucket` · `POST /api/logs/update` · `POST /api/pnl-sync` · `POST /api/trade-history/add` · `POST /api/pnl-statement/update` · `DELETE /api/trade-history/delete`
+`POST /api/bot-overview/update` · `POST /api/bot-overview/delete-bucket` · `POST /api/pnl-sync` · `POST /api/trade-history/add` · `POST /api/pnl-statement/update` · `DELETE /api/trade-history/delete`
+
+> ⚠️ `POST /api/logs/update` is **exempt** (`MACHINE_WRITE_PATHS`) — no session or key; the bot log client posts unauthenticated by design.
 
 ---
 
@@ -59,11 +61,11 @@ Google Authenticator **TOTP** login (6-digit, 30s step, ±1 step tolerance), con
 
 ## 🕹️ Bot control & profile management
 
-All mutations proxy to the VM Bot Control API with `X-API-Key: BOT_CONTROL_API_KEY` (VM side fails closed when unset in production). Commands return `202` + `client_id`; poll `GET /api/bot-command-status/{client_id}`.
+All mutations proxy to the VM Bot Control API with `X-API-Key: BOT_CONTROL_API_KEY` (VM side fails closed when unset in production) and return the VM's **synchronous `200`** payload (fleet commands return `command_id`/`generation` — poll `GET /api/bot-control/fleet/status`). `GET /api/bot-command-status/{client_id}` is **only** for Firestore `pending_command` results (create/close-position), not bot control.
 
 | Route | Purpose |
 |:---|:---|
-| `POST /api/bot-control/stop` / `restart` | Pause / restart one bot's systemd service. Body `{ "bot_name": "NVDA" }`. |
+| `POST /api/bot-control/stop` / `restart` | Stop/restart the **whole fleet** via the VM manager (`trading-bot-manager.service`). No request body. Per-bot pause is `disable` (below). |
 | `POST /api/bot-control/reset/{bot_name}` | Reset a bot process. |
 | `GET /api/bot-control/current-profile` | Current global profile (`paper.json`/`live.json`). |
 | `POST /api/bot-control/switch-profile` | Switch profile (flatness pre-flight, fail-closed on missing overview doc). |
@@ -85,14 +87,14 @@ All mutations proxy to the VM Bot Control API with `X-API-Key: BOT_CONTROL_API_K
 ## 🛡️ Manual positions & sentinel decisions
 
 ### `POST /api/create-position` · `POST /api/close-position`
-`409` outside the resolved bot's market hours (#98). Close requires scoped `(bucket_group, bucket_id)` (#65). Create accepts an optional operator `thesis`, captured in `entries.point_in_time_features` for the opportunity dataset.
+`409` outside the resolved bot's market hours (#98). Close requires scoped `(bucket_group, bucket_id)` (#65). Thesis note: the dashboard endpoint does **not** currently forward an operator `thesis` (the bots command processor accepts `params.thesis` → `entries.entry_metadata.thesis` when present); point-in-time opportunity features are stored separately at `entry_metadata.point_in_time_features`.
 
 ### 🆕 `POST /api/bot-status/{symbol}/thesis-advisory/decision`
 Tier-2 sentinel decision. **Browser session required — `X-API-Key` is deliberately insufficient.**
 ```json
 { "decision": "accept_exit", "expected_last_evaluated": "…", "reason": "thesis broken" }
 ```
-`decision ∈ accept_exit | harvest_now | dismiss` (dismiss requires `reason`). `409` if not pending or the evaluation is stale. Writes an immutable `sentinel_advisory_decisions` record (`auto_executed: false`). The response returns a `follow_up` describing per-position `close-position` calls — the API **never queues an order**. `GET /api/sentinel-advisory-decisions?limit=&decision=` lists counts/records.
+`decision ∈ accept_exit | harvest_now | dismiss` (dismiss requires `reason`; its `follow_up` is `null`). `409` if not pending, or — only when `expected_last_evaluated` is supplied — if it no longer matches. Writes an immutable `sentinel_advisory_decisions` record (`auto_executed: false`). The response returns a `follow_up` describing per-position `close-position` calls — the API **never queues an order**. `GET /api/sentinel-advisory-decisions?limit=&decision=` lists counts/records.
 
 ---
 
@@ -101,7 +103,7 @@ Tier-2 sentinel decision. **Browser session required — `X-API-Key` is delibera
 | Route | Purpose |
 |:---|:---|
 | `GET /api/learning-candidates` · `GET /api/learning-candidates/stats` | Nightly learning queue (resolved audit findings excluded). |
-| `POST /api/learning-candidates/decision` | `{candidate_id, decision: ACCEPT\|REJECT, operator, notes?}` |
+| `POST /api/learning-candidates/decision` | `{finding_id, decision: approved\|modified\|rejected\|archived\|expired\|pending_review\|keep_as_is\|backtest_buffer\|fix_telemetry, user_notes?}` |
 | `GET /api/exit-governance` | Offline `ExitDiff` proposals + structured exit-surface review decisions. |
 | `GET /api/applied-changes` | Adaptive-change ledger (with provenance fields). |
 | 🆕 `GET /api/adaptive-actions` | Raw `adaptive_action_log` (deduped, CF/provenance fields). |

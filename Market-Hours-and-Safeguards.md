@@ -6,7 +6,7 @@ To prevent catastrophic execution errors, slippage in illiquid overnight markets
 
 ## ⏰ Market Hours Engine (`market_hours.py`)
 
-The dashboard vendors an exact copy of `tradingbot-bots/trading/market_hours.py` to maintain 100% session fidelity between the frontend and the execution runtime.
+The dashboard vendors a copy of `tradingbot-bots/trading/market_hours.py`, kept in sync on session rules (bots-only helpers such as `_session_bounds`/`get_session_close`/`calculate_trading_seconds` are not vendored).
 
 ### Session Classifications (US Equities / Eastern Time):
 
@@ -28,7 +28,7 @@ flowchart LR
 
 1. **Regular Trading Hours (RTH)**: `09:30 - 16:00 EST`. Standard algorithmic trading session. All entry, exit, and option overlay operations permitted.
 2. **Pre-Market**: `04:00 - 09:30 EST`. Telemetry active; new orders restricted unless explicitly configured with `allow_extended_hours=true`.
-3. **Post-Market**: `16:00 - 20:00 EST`. Close-only operations; positions cannot be opened.
+3. **Post-Market**: `16:00 - 20:00 ET`. Same order gate as pre-market: with `allow_extended_hours=false` (all 7 bot configs) **both** opens and closes are blocked outside 09:30–16:00; with extended hours enabled the whole 04:00–20:00 window gates both equally. RTH ends at **13:00 ET** on listed early-close days.
 4. **Market Closed / Holidays**: Overnight and official NYSE/NASDAQ holidays (New Year's Day, MLK Day, Washington's Birthday, Good Friday, Memorial Day, Juneteenth, Independence Day, Labor Day, Thanksgiving, Christmas).
 
 ---
@@ -44,15 +44,11 @@ Whenever a manual order is submitted through the Cloud Run Dashboard via `POST /
 
 ```json
 {
-  "error": "MARKET_CLOSED_CONFLICT",
-  "message": "Manual orders for NVDA are rejected outside Regular Trading Hours (RTH). Current session: CLOSED.",
-  "status_code": 409,
-  "market_status": "CLOSED",
-  "next_open": "2026-11-20T09:30:00-05:00"
+  "detail": "Market is closed. Manual orders are accepted only during the trading session 09:30–16:00 ET. Nothing was queued — re-send during market hours."
 }
 ```
 
-> **Note on Engine vs Dashboard Safeguards**: The HTTP 409 gate is enforced at the dashboard web application layer for operator UI actions. In the automated trading engine on the VM, order routing outside Regular Trading Hours is independently rejected by `ExecutionManager` enforcing `INV_RTH_ORDER_ROUTING`.
+> **Note on Engine vs Dashboard Safeguards**: The HTTP 409 gate is enforced at the dashboard web application layer for operator UI actions. In the automated trading engine on the VM, create/close command handlers reject outside-RTH work via `is_market_hours` (`base.py`); `ExecutionManager` itself does not reject outside RTH — it routes to `limit_escalation` flagged `outsideRth` (invariant `INV_RTH_ORDER_ROUTING` governs *market-order* routing, not a hard reject).
 
 ---
 
@@ -95,16 +91,13 @@ These live in the engine (not the dashboard) and apply even if an operator is wa
 | **Re-entry suppression** | After defensive exits (`_shield`, break-even, time-decay, stops) | 4-bar (20 min) cooldown before re-entry, early-cleared 0.2×ATR past the exit peak. |
 
 > [!NOTE]
-> The profiles' `orchestrator.max_portfolio_drawdown_pct = 3.5%` and `max_portfolio_gross_exposure_usd = 180000` feed the separate portfolio risk *arbiter*, which is **default-off** (`enable_portfolio_risk_arbitration=False`). Do not confuse the 3.5% arbiter setting with the always-on 5% daily-loss brake above.
+> The profiles' `orchestrator.max_portfolio_drawdown_pct = 3.5%` and `max_portfolio_gross_exposure_usd = 180000` feed the separate portfolio risk *arbiter*, which the code defaults to off (`enable_portfolio_risk_arbitration=False` in `config.py`) but **every production per-bot config enables** (`true`, validator-mandated) at the profile values above. Do not confuse the 3.5% arbiter drawdown setting with the always-on 5% daily-loss brake.
 
 ---
 
 ## 💰 Capital-Gated Allocation Barriers
 
 To protect against runaway position sizing:
-- **Dashboard Pre-Order Validation**: Before `POST /api/create-position` dispatches a manual order to the VM, the dashboard verifies:
-  $$\text{Existing Position Value} + \text{New Order Value} \le \text{Max Capital}$$
-  If the manual order exceeds the configured cap, the order is blocked with a validation error.
 - **Core Engine Sizing Safeguard**: In the core trading engine, position sizing is strictly bounded by `position_max_capital` (defined in bot profiles and JSON configs). During order preparation in `BasePaperTrader`, share sizing is automatically capped:
   $$\text{Quantity} = \min\left(\text{Target Quantity},\ \left\lfloor\frac{\text{position\_max\_capital}}{\text{Current Price}}\right\rfloor\right)$$
   Preventing unintended capital exposure without relying on phantom top-level schema fields.

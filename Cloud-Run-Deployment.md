@@ -29,32 +29,47 @@ flowchart LR
 The dashboard container uses a minimal, hardened `python:3.11-slim` base image:
 
 ```dockerfile
+# Use Python 3.11 slim image
 FROM python:3.11-slim
 
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PORT=8080
-
+# Set working directory
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install python dependencies
+# Copy requirements first for better caching
 COPY requirements.txt .
+
+# Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application source
-COPY . .
+# Copy application files
+COPY main.py .
+# The daily access code's derivation - the server's and the operator's helper
+# script must use the same one, so it ships as its own module.
+COPY access_code.py .
+# Vendored session calendar (tradingbot-bots/trading/market_hours.py) used by
+# the order-endpoint market-hours gate (#98). Keep in sync with that repo.
+COPY market_hours.py .
+# Input/CORS/OpenAPI hardening helpers imported by main.py at startup.
+COPY security_hardening.py .
+COPY config ./config
+COPY static ./static
+COPY templates ./templates
+COPY stockpicker ./stockpicker
+COPY services ./services
 
-# Expose port and run as non-root user
+
+# Expose port
 EXPOSE 8080
-USER nobody
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Set environment variables
+ENV PORT=8080
+ENV PYTHONUNBUFFERED=1
+
+# Run the application
+CMD ["python", "main.py"]
 ```
+
+> The image selectively copies only the runtime modules (enforced by `tests/test_dockerfile.py`), installs no system packages, runs as the default user, and starts via `python main.py` (which runs uvicorn itself on `$PORT`).
 
 ---
 
@@ -76,11 +91,15 @@ gcloud run deploy trading-dashboard \
   --source . \
   --region us-central1 \
   --project project-dfe26779-9849-4c97-9b6 \
-  --allow-unauthenticated \
+  --platform managed --allow-unauthenticated \
+  --memory 512Mi --cpu 1 --min-instances 0 --max-instances 10 --timeout 300 \
   --service-account trading-dashboard-sa@project-dfe26779-9849-4c97-9b6.iam.gserviceaccount.com \
   --update-secrets=BOT_CONTROL_API_KEY=BOT_CONTROL_API_KEY:latest,DASHBOARD_ACCESS_SECRET=DASHBOARD_ACCESS_SECRET:latest \
-  --update-env-vars=FIRESTORE_PROJECT_ID=project-dfe26779-9849-4c97-9b6
+  --update-env-vars=BOT_CONTROL_API_URL=http://<vm-internal-ip>:8080,NEWSAPI_KEY=...,FINNHUB_API_KEY=...
 ```
+
+> [!NOTE]
+> There is no `FIRESTORE_PROJECT_ID` variable — no dashboard code reads it. Firestore resolves via ADC / `GOOGLE_CLOUD_PROJECT`. The CI workflow mounts the market-data secrets and **fails the deploy if any required env var is missing**.
 
 > [!CAUTION]
 > Remember: **Never** use `--set-env-vars` as it wipes all other configured variables (Finding D25).

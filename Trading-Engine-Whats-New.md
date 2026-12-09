@@ -122,7 +122,7 @@ See [[View-Bot-Focus]] (opportunity panel) and [[View-Agent-Efficiency]] (labels
   source is not presented as a firm P&L).
 - Orphan-short exit/retry double-sell and BOT/SLD side-normalization bugs in exit
   recovery are fixed (#600, #635).
-- Modes: `INCOME` = 7–14 day holds aligned to option tenor (IWM, QQQ);
+- Modes: `INCOME` = stock hold **capped at 144h (6 days)** under a 7–14d written-option tenor (IWM, QQQ) — the old 7–14d hold *floor* is retired;
   `TOTAL_RETURN` = no fixed hold, winners run (NVDA, MSFT, CAT, AFRM, INSW).
   Regime determines *posture*; `cc_mode` determines the *objective*.
 

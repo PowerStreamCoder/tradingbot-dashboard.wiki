@@ -11,7 +11,7 @@ The **Audit Review** view (`/audit` or `/audit-review`) surfaces the output of t
 | `GET /audit`, `GET /audit-review` | The page (`templates/audit_review.html`) |
 | `GET /api/audit/runs` | List audit runs |
 | `GET /api/audit/runs/{run_id}` | One run, with per-check outcomes |
-| `GET /api/audit/findings` | Findings (filterable by status/severity) |
+| `GET /api/audit/findings` | Findings (filterable by `status`/`category`/`symbol`; sorted by severity — there is no severity query filter) |
 | `POST /api/audit/findings/{key}/status` | Record an operator decision on a finding |
 
 Every registered check reports an outcome on every run — a check that produced no evidence is reported as *not run / no data*, never silently dropped.
@@ -43,9 +43,9 @@ The Dec 2 detector batch added the loss-anomaly / slippage / churn / quantity-ti
 ## ⚙️ Rules operators must know
 
 - **Slippage benchmark (#499):** `slippage_induced_stop` requires arrival quotes (both mids, realtime data, coherent bid/ask) and benchmarks from the arrival mid — no arrival quote ⇒ *unmeasured*, not zero. `excessive_slippage` is separate: it uses recorded slippage dollars and fires without arrival quotes.
-- **Broker-missing-fill (#187/#616):** two sub-findings (`fs_no_broker`, `broker_no_fs`) reconciled per trading mode; an execution is accounted by exec-id, by any linked entry/exit order id, or by an `entries` doc carrying the order id. Two distinct `entries` routes exist — broker-adopted buckets (`entry_source=broker_adoption`, #617) and new **scale-in legs** (`entry_source="scale_in"` + `parentEntryOrderId`, #642); neither is learning/perf input. The covered-call floor (≤100 shares under any `cc_mode`) is exempt from `extreme_trade_sizing` (#188).
+- **Broker-missing-fill (#187/#616):** two sub-findings (`fs_no_broker`, `broker_no_fs`) reconciled per trading mode; an execution is accounted by exec-id, by any linked entry/exit order id, or by an `entries` doc carrying the order id. Two distinct `entries` routes exist — broker-adopted buckets (`entry_source=broker_adoption`, #617) and new **scale-in legs** (`entry_source="scale_in"` + `parentEntryOrderId`, #642); neither is learning/perf input. The covered-call floor (quantity ≤100 shares **where `cc_mode` is set**) is exempt from `extreme_trade_sizing` (#188).
 - **Manual entries are excluded** from auditor collectors unless explicitly in scope (#163); resolved findings are routed out of the learning queue (#500) so the nightly learner only sees open items.
-- **Alerting:** HIGH findings use the auditor's one-shot send path (cross-host claim ledger + delivery-receipt check — this path deliberately **bypasses** the in-bot #628 rate limiter, #155 AUD-027); medium/low findings are folded into the **daily verification digest** (17:00 ET, merges auditor findings *and* VM-ops issues), not per-finding mail (#615/#177).
+- **Alerting:** CRITICAL/HIGH findings use the auditor's one-shot send path (cross-host claim ledger + delivery-receipt check — this path deliberately **bypasses** the in-bot #628 rate limiter, #155 AUD-027); medium/low findings are folded into the **daily verification digest** (17:00 ET, merges auditor findings *and* VM-ops issues), not per-finding mail (#615/#177).
 - **Memory:** Firestore is the authoritative audit-memory mirror; stale findings are reconciled against it on each run (a finding that no longer reproduces is closed, not re-alerted).
 
 ---

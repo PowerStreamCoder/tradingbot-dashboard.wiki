@@ -17,12 +17,15 @@ This guide provides authoritative procedures for halting trading, executing emer
 
 ## 🛑 Level 1: Pausing a Single Bot
 
-Use this when a specific symbol exhibits abnormal behavior or pending news releases:
+> [!IMPORTANT]
+> The **Pause** button on Bot Focus is **fleet-wide** ("Pause All Bots" — it stops the whole `trading-bot-manager.service`). For a *single* bot use Disable instead.
+
 1. Navigate to `/bot-focus` and select the target symbol.
-2. In the right-hand **Bot Control Drawer**, click **Pause Trading**.
-3. **What happens**:
-   - The bot transitions to `PAUSED`.
-   - All new entry signals are rejected.
+2. **Single bot:** `POST /api/bot-control/bots/{bot_name}/disable` (or the bot's disable control) — suspends that bot's entries.
+3. **Whole fleet:** click **Pause All Bots** in the Bot Focus drawer and confirm.
+4. **What happens**:
+   - The affected bot transitions to `PAUSED`/`DISABLED`.
+   - All new entry signals are rejected for it.
    - **Active stop-loss orders and exit cascades remain active** to protect existing capital.
 
 ---
@@ -35,21 +38,18 @@ Use this when an active bot must be liquidated immediately, removing all market 
 1. Navigate to `/bot-focus` for the affected symbol.
 2. Open the **Bot Control** drawer.
 3. Click the red button: **`🚨 Emergency Flatten & Demote`**.
-4. A double-confirmation modal will appear warning of immediate market liquidation. Confirm the action.
+4. A confirmation modal (checkbox + **Liquidate & Demote Now**) will appear warning of immediate market liquidation. Confirm to execute — there is no typed-token step.
 
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
-    M1["1️⃣ MARKET SELL<br/>all NVDA shares submitted"] --> M2["2️⃣ Close open<br/>covered-call contracts"] --> M3["3️⃣ Demote to PAPER / DISABLED<br/>locked against new entries"] --> M4["⌨️ Type FLATTEN<br/>to confirm"]
+    M0["☑️ Confirm first<br/>checkbox + Liquidate & Demote Now"] --> M1["1️⃣ MARKET SELL<br/>all NVDA shares submitted"] --> M2["2️⃣ Close open<br/>covered-call contracts"] --> M3["3️⃣ Demote to PAPER / DISABLED<br/>locked against new entries"]
     classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
-    classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
-    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
-    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
     classDef warn fill:#2e2410,stroke:#d29922,color:#e6edf3,stroke-width:1.5px
     classDef danger fill:#33181c,stroke:#f85149,color:#e6edf3,stroke-width:1.5px
+    class M0 engine
     class M1,M2 danger
     class M3 warn
-    class M4 engine
 ```
 
 ### Method B: Via CLI / API (If Web UI Is Unavailable)
@@ -59,6 +59,7 @@ If the web UI is unreachable or frozen, execute the API curl command directly fr
 curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/bots/NVDA/emergency-flatten-and-demote" \
   -H "Content-Type: application/json" \
   -H "Cookie: dashboard_session=<your session>"   # or X-API-Key: <BOT_CONTROL_API_KEY>
+  -d '{"confirm_emergency_flatten": true, "symbol": "NVDA"}'
 ```
 
 ### Step 3: Verifying Net Flatness
@@ -72,14 +73,16 @@ curl -s "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/verif
 ```json
 {
   "symbol": "NVDA",
+  "target_profile": "paper",
   "is_flat": true,
-  "net_position": 0,
-  "open_orders_cancelled": true,
-  "verified_at": "2026-11-19T10:20:00Z"
+  "can_promote": true,
+  "status": "FLAT",
+  "blocking_reasons": [],
+  "layers": {}
 }
 ```
 
-If `is_flat` is `false`, log into the Interactive Brokers Trader Workstation (TWS) or mobile app and manually close remaining shares.
+If `is_flat` is `false` (the endpoint returns HTTP 400 with `blocking_reasons` listing why), log into the Interactive Brokers Trader Workstation (TWS) or mobile app and manually close remaining shares.
 
 ---
 
@@ -90,8 +93,9 @@ If the entire trading environment must be halted (e.g. system-wide pricing glitc
 ### Step 1: Cancel-All (stop new entries fleet-wide)
 ```bash
 curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/cancel-all" \
+  -H "Content-Type: application/json" \
   -H "Cookie: dashboard_session=<your session>" \
-  -d '{"confirm_fleet_cancel_all": true}'
+  -d '{"confirm_fleet_cancel_all": true, "scope": "ALL"}'
 curl -s "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/status"
 ```
 The halt stays in effect across restarts until explicitly cleared — there is no auto-expiry. (Dashboard session required; the UI emergency bar on Fleet Overview / Bot Focus does the same with typed `FLATTEN ALL` / `CLEAR` tokens.)
@@ -99,18 +103,21 @@ The halt stays in effect across restarts until explicitly cleared — there is n
 ### Step 2: Flatten-All (only with the halt active — else `409`)
 ```bash
 curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/flatten-all" \
+  -H "Content-Type: application/json" \
   -H "Cookie: dashboard_session=<your session>" \
-  -d '{"confirm_fleet_flatten_all": true}'
+  -d '{"confirm_fleet_flatten_all": true, "scope": "ALL"}'
 ```
 ### Step 3: Clear (re-enable entries) — only after the incident is understood
 ```bash
 curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/clear" \
-  -H "Cookie: dashboard_session=<your session>"
+  -H "Content-Type: application/json" \
+  -H "Cookie: dashboard_session=<your session>" \
+  -d '{"confirm_fleet_clear": true, "scope": "ALL"}'
 ```
 
 ### Alternative: global manager stop via the VM Bot Control API
 ```bash
-curl -X POST "http://<vm-internal-ip>:5001/stop-bots" \
+curl -X POST "http://<vm-internal-ip>:8080/stop-bots" \
   -H "X-API-Key: $BOT_CONTROL_API_KEY"
 ```
 Individual bots can also be disabled or emergency-flattened via the Bot Control API (`/disable`, `/emergency-flatten-and-demote`). Note the automatic brakes may already have acted: at −5% fleet daily loss entries are halted for the ET day regardless.
@@ -119,7 +126,7 @@ Individual bots can also be disabled or emergency-flattened via the Bot Control 
 If Cloud Run or the API is unreachable, SSH directly into the trading VM:
 
 ```bash
-gcloud compute ssh tradingbot-vm --zone=us-central1-a --project=project-dfe26779-9849-4c97-9b6
+gcloud compute ssh trading-bot-vm --zone=us-central1-a --project=project-dfe26779-9849-4c97-9b6
 
 # Immediately stop the trading bot manager systemd service
 sudo systemctl stop trading-bot-manager.service
@@ -134,11 +141,9 @@ sudo systemctl status trading-bot-manager.service
 
 If the bot execution processes are completely locked in an uncontrolled loop and unresponsive to API commands:
 
-1. **Stop the IB Gateway / TWS process on the VM**:
+1. **Stop the IB Gateway containers on the VM** (gateways are Docker containers, not systemd units):
    ```bash
-   sudo systemctl stop ibgateway.service
-   # Or kill processes immediately
-   pkill -9 -f "ibgateway"
+   docker stop ib-gateway-live ib-gateway
    ```
 2. **Close Orders via TWS / IBKR Mobile**:
    - Open Interactive Brokers Mobile App on an authorized mobile device.

@@ -34,7 +34,7 @@ graph TD
 ### What `X-API-Key` can and cannot do
 - Middleware accepts `X-API-Key` matching `BOT_CONTROL_API_KEY` (constant-time) for API access, and forwards it to the VM.
 - **Exception:** Tier-2 sentinel decisions (`POST .../thesis-advisory/decision`) require a **browser session** — an API key alone is deliberately insufficient, because they can trigger position exits.
-- Machine-writer endpoints (`bot-overview/update`, `trade-history/add`, …) are **no longer exempt**: session or `X-API-Key` required.
+- Machine-writer endpoints (`bot-overview/update`, `trade-history/add`, …) are **no longer exempt**: session or `X-API-Key` required — **except** `POST /api/logs/update`, which remains deliberately exempt (`MACHINE_WRITE_PATHS`) because the bot's log client holds no session.
 - VM Bot Control API: fail-closed `401` when `BOT_CONTROL_API_KEY` is unset in prod; accepts `X-API-Key` or `Authorization: Bearer`. (Test bypass exists only under pytest/Flask TESTING.)
 
 ### Hardening (#175, `security_hardening.py`)
@@ -80,7 +80,7 @@ gcloud run services update trading-dashboard \
 
 gcloud run services update trading-dashboard \
   --region=us-central1 --project=project-dfe26779-9849-4c97-9b6 \
-  --update-env-vars=BOT_CONTROL_API_URL=http://10.128.0.4:8000
+  --update-env-vars=BOT_CONTROL_API_URL=http://<vm-internal-ip>:8080
 ```
 
 ---

@@ -52,9 +52,8 @@ graph TD
 
 ### 1. Asynchronous Concurrency Model
 - Built on **FastAPI** and **Uvicorn** running Python 3.11.
-- All Firestore and network proxy routes utilize non-blocking `async def` endpoints.
-- Heavy computational tasks (such as historical backtest analysis in StockPicker or complex covariance matrix calculations) are offloaded to dedicated worker pools (`ThreadPoolExecutor(max_workers=1, thread_name_prefix="stockpicker-run")`).
-- Prevents long-running analytical calculations from blocking real-time polling loops.
+- Handlers are `async def`, but most Firestore calls still run **synchronously inline** in the handler (the sync Firestore client is called directly) — treat handler latency accordingly.
+- Only the StockPicker run is offloaded, to a dedicated single-worker pool (`_stockpicker_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stockpicker-run")`), so a scan never blocks polling loops.
 
 ### 2. Service Layer Modularization
 All ~90 routes still live in the single `main.py` FastAPI app (no sub-routers); analytical logic is decoupled into specialized services:
@@ -74,51 +73,37 @@ All ~90 routes still live in the single `main.py` FastAPI app (no sub-routers); 
 Rather than relying on heavy client-side frameworks (React, Angular, Vue) with complex build pipelines, the dashboard is built with **Pure Vanilla JavaScript** and server-rendered **Jinja2 HTML templates**:
 - **Zero Build Step**: No webpack, vite, or node_modules runtime overhead.
 - **Ultra-Fast Cloud Run Cold Starts**: Container boots in $<1.5\text{ seconds}$.
-- **Minimal Asset Footprint**: Static CSS and JS bundle is under 150 KB total.
+- **Asset footprint**: ≈840 KB total on disk (≈187 KB CSS + ≈653 KB JS; `bot_focus.js` alone is ≈261 KB) — served as individual files, no bundler.
 
 ### 2. Frontend Module Structure
 
 ```
 static/
-├── css/
-│   ├── styles.css        # Core typography, dark glassmorphism, grid tokens
-│   ├── header.css        # Unified header UX, status pills, dropdowns
-│   └── performance.css   # Scorecard layout, grades, benchmark cards
-└── js/
-    ├── config.js         # API endpoint constants and polling interval timers
-    ├── utils.js          # Number formatters, date parsers, DOM helpers
-    ├── pnl-utils.js      # Financial math and currency display utilities
-    ├── dashboard.js      # Fleet overview logic and multi-bot cards
-    ├── bot_focus.js      # Candlestick charting, bucket matrix, log terminal
-    └── pnl-reporting.js  # Statement generation and export handlers
+├── css/            # agent_efficiency.css · bot_focus.css · dashboard.css
+│                   # governance_review.css · learning_review.css
+│                   # performance.css · pnl-reporting.css
+└── js/             # config.js · utils.js · pnl-utils.js
+                    # dashboard.js · bot_focus.js · pnl-reporting.js
+                    # stock_picker.js · performance.js · governance_review.js
+                    # learning_review.js · agent_efficiency.js · audit_review.js
+                    # trade-charts.js
 ```
 
-### 3. DOM Update Deduplication (`dataset.lastContent`)
-To prevent visual flickering and excessive CPU repainting during 15-second polling cycles, `bot_focus.js` and `dashboard.js` utilize DOM diffing:
+### 3. DOM Update Patterns (corrected)
 
-```javascript
-// Example from static/js/bot_focus.js
-function updateElement(id, value, className) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (el.dataset.lastContent === String(value)) {
-        return; // Skip repaint if content is identical
-    }
-    el.textContent = value;
-    el.dataset.lastContent = String(value);
-    if (className) el.className = className;
-}
-```
+There is **no single dedup helper** and **no `forceUpdate` flag** anywhere in the frontend:
+
+- `static/js/utils.js` exports an `updateElement()` that compares `element.textContent !== value` before writing — cheap change detection for plain text fields.
+- `bot_focus.js` has its **own** `updateElement()` that sets `textContent` **unconditionally** (no dedup), and uses `el.dataset.lastContent` ad-hoc only for whole containers (tbody/log panes) to skip re-rendering identical regions.
 
 > [!TIP]
-> **Developer Note on Hidden Cache Traps:**  
-> If an operator triggers an action and the UI does not immediately reflect a subtle state change, ensure `el.dataset.lastContent` is cleared or pass a `forceUpdate=true` flag.
+> **Developer Note on Stale UI:** if a number won't refresh, check the container-level `lastContent` guard in `bot_focus.js` for that pane (and the polling interval) — do not look for a `forceUpdate` parameter; it does not exist.
 
 ---
 
 ## ☁️ Serverless Cloud Run Optimization
 
-- **Statelessness**: The container holds zero local disk state. All session information is stored in signed browser cookies; all trade and configuration state is persisted in Firestore.
+- **Statelessness**: The container holds zero durable local disk state. The session cookie is an **opaque** id (`secrets.token_urlsafe(32)`) backed by Firestore `dashboard_sessions` (+ in-memory cache) — it is not a signed self-contained token; all trade and configuration state is persisted in Firestore.
 - **Concurrency**: Each Cloud Run container instance is tuned to handle up to **80 concurrent requests**.
 - **Auto-Scaling**: Configured with a minimum of 0 instances (cost saving during weekends) and autoscales instantly to handle market volatility.
 - **Memory & CPU**: Sized at **1 vCPU / 512 MB RAM**, providing sub-second latency at negligible operational cost ($<\$5/\text{month}$).

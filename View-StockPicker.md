@@ -1,6 +1,6 @@
-# 🎯 StockPicker Screener & Bot Provisioning (`/stockpicker`)
+# 🎯 StockPicker Screener & Bot Provisioning (`/bot-focus?show=stockpicker`)
 
-The **StockPicker** interface (`/stockpicker`) is an autonomous multi-symbol screening, sentiment analysis, and bot provisioning engine that identifies high-probability trading opportunities across the US equity universe.
+The **StockPicker** tab (`/bot-focus?show=stockpicker` — a tab on Bot Focus, not a standalone page route) is an autonomous multi-symbol screening, sentiment analysis, and bot provisioning engine that identifies high-probability trading opportunities across the US equity universe.
 
 > [!IMPORTANT]
 > **Two different "sentinels" — don't confuse them.** (1) This page's old subtitle called StockPicker a "Regime Sentinel"; (2) the **In-Flight Thesis Sentinel** (#214) is a separate pre-market *risk monitor for open positions* whose admin endpoints happen to live under `/api/stock-picks/sentinel/*` (`status`, `audit`, `audit/internal`, `toggle`). It never generates trades. See [[View-Bot-Focus]] §6 and [[Trading-Engine-Whats-New]] §6.
@@ -14,43 +14,47 @@ The StockPicker pipeline evaluates hundreds of liquid equities to surface the **
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart TD
-    Universe["Equity Universe (S&P 500 / Russell 2000)"] --> Filter1["Liquidity & Volatility Filter<br/>(Vol > 1.5M shares, ATR > $1.50)"]
-    Filter1 --> Filter2["Technical Momentum Engine<br/>(SMA Crossover, Trend Slope, RSI)"]
-    Filter2 --> Filter3["Macro & Sentiment Fusion<br/>(NewsAPI, Finnhub, SEC EDGAR)"]
-    Filter3 --> Scorecard["Composite Score Calculation (0-100)"]
-    Scorecard --> Output["Top-5 Ranked Picks on Dashboard"]
+    H["1️⃣ Hydrate<br/>bots · history · IC weights"] --> N["2️⃣ Fetch news (last 24h)<br/>NewsAPI · Finnhub · Alpha Vantage"]
+    N --> R["3️⃣ Rank explosiveness<br/>Gemini/heuristic · threshold ≥ 7.5"]
+    R --> G["4️⃣ Growth track<br/>fundamentals (SEC EDGAR fallback)"]
+    G --> I["5️⃣ Income screener (top 15)"]
+    I --> P["6️⃣ Partition & promote<br/>fresh candidates → top-5 actionable"]
+    classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
+    classDef cloud fill:#17263f,stroke:#58a6ff,color:#e6edf3,stroke-width:1.5px
+    classDef ok fill:#12291c,stroke:#3fb68b,color:#e6edf3,stroke-width:1.5px
+    class H,N cloud
+    class R,G,I engine
+    class P ok
 ```
 
 ---
 
-## 🌐 External Data Provider Integrations
+## 🌐 External Data Provider Integrations (actual roles)
 
-To enrich pure technical price data, StockPicker leverages specialized external financial APIs (secured via GCP Secret Manager):
+Secrets live in GCP Secret Manager (`ALPHAVANTAGE_API_KEY` — note the code's spelling). Roles below are the real `stockpicker/core.py` fetch functions, not the older wiki's guesses:
 
-| Data Provider | Secret Manager Key | Role in Screening |
+| Data Provider | Secret Manager Key | Actual role |
 |:---|:---|:---|
-| **Finnhub** | `FINNHUB_API_KEY` | Real-time equity quote verification, company news sentiment, and insider sentiment metrics. |
-| **NewsAPI** | `NEWSAPI_KEY` | Aggregated financial news headlines and NLP polarity analysis for breaking company events. |
-| **AlphaVantage** | `ALPHAVANTAGE_API_KEY` | Sector rotation trends, macro treasury yields, and multi-timeframe moving averages. |
-| **SEC EDGAR** | `SEC_USER_AGENT` | Monitoring 8-K material event filings and 10-Q earnings announcements. |
+| **Finnhub** | `FINNHUB_API_KEY` | News, insider activity, EPS surprise, earnings calendar |
+| **NewsAPI** | `NEWSAPI_KEY` | Headline fetch for candidate ranking |
+| **AlphaVantage** | `ALPHAVANTAGE_API_KEY` | News sentiment + earnings dates |
+| **SEC EDGAR** | `SEC_USER_AGENT` | Ticker mapping, company facts, fundamentals fallback |
+
+There is no S&P 500/Russell 2000 universe scan, no Vol>1.5M / ATR>$1.50 filter, and no RSI/1h-4h technical engine — candidates come from the news/explosiveness pipeline above.
 
 ---
 
-## 📊 Ranked Picks Interface
+## 📊 Ranked Picks Interface (actual columns)
 
-The dashboard displays candidates in order of composite score:
+| # | Track | Ticker | Score (0–100) | Status | Catalyst & Investment Thesis | Key Metrics & Evidence | Actions |
+|:--:|:--|:--|--:|:--|:--|:--|:--|
+| 1 | GROWTH | **AMD** | 94.2 | ACTIONABLE | 🟢 Earnings momentum + analyst revisions | Rev growth, insider buying | [PROVISION] |
+| 2 | INCOME | **PLTR** | 89.5 | ACTIONABLE | 🟢 Quality compounder, covered-call friendly | IV/HV rich, liquid options | [PROVISION] |
+| 3 | GROWTH | **UBER** | 83.1 | WATCH | 🟡 Trend intact, catalyst pending | — | [PROVISION] |
+| 4 | INCOME | **KO** | 81.4 | ACTIONABLE | 🟢 Defensive premium harvest candidate | Dividend + call premium | [PROVISION] |
+| 5 | GROWTH | **ARM** | 79.8 | WATCH | 🟡 High-beta momentum watch | — | [PROVISION] |
 
-| # | Symbol | Sector | Price | Score | Technical | Sentiment | Regime | Action |
-|:--:|:--|:--|--:|--:|:--|--:|:--|:--|
-| 1 | **AMD** | Semis | $138.40 | **94.2** | 🟢 BULLISH | +0.78 | TRENDING | [PROVISION] |
-| 2 | **PLTR** | Software | $62.10 | **89.5** | 🟢 BULLISH | +0.84 | TRENDING | [PROVISION] |
-| 3 | **UBER** | Mobility | $74.20 | **83.1** | 🟡 NEUTRAL | +0.42 | RANGING | [PROVISION] |
-
-### Candidate Metrics:
-- **`Score`**: Composite suitability index ($0 - 100$) combining trend clarity, liquidity, and news sentiment.
-- **`Technical Rating`**: Trend strength based on 1-hour and 4-hour moving average alignments.
-- **`Sentiment Score`**: Polarity ranging from $-1.0$ (bearish) to $+1.0$ (bullish).
-- **`Regime`**: Anticipated volatility regime for the candidate symbol.
+> Illustrative rows. There are no Sector/Price/Technical/Sentiment/Regime columns and no −1..+1 sentiment field on candidate rows; Score is the 0–100 composite from the pipeline above.
 
 ---
 
@@ -58,12 +62,12 @@ The dashboard displays candidates in order of composite score:
 
 When an operator or supervisor approves a pick:
 1. Click **`[ PROVISION BOT ]`** on the candidate card (custom capital/ATR/CC overrides optional; operator `thesis` is captured for the opportunity dataset).
-2. The dashboard calls `POST /api/stock-picks/provision-bot`, which builds the **complete `bot_params`** (template + expert-advisor advice from `GET /api/stock-picks/parameter-advice` + score/track context) and forwards the full payload to the VM `POST /provision-bot` with `X-API-Key`.
+2. The dashboard calls `POST /api/stock-picks/provision-bot`, which builds the **complete `bot_params`** (dashboard-local `nvda.json` template when present + expert-advisor advice from `GET /api/stock-picks/parameter-advice` + score/track context), writes its **local/container registry files** (`bots.json` + `bots/{symbol}.json`, rolled back on failure — ephemeral in Cloud Run) and Firestore (`bots/bot_{id}`, `already_accepted`), then forwards the full payload to the VM `POST /provision-bot` with `X-API-Key`.
 3. The VM persists params + registry entry into the **runtime dir** (`TRADINGBOT_RUNTIME_DIR`) — **no git-tracked `bots.json` edit, no fleet restart**. `bot_manager` discovers the bot at its next start; if the caller omits params/client_id, the VM falls back to the Firestore `bots` doc.
 4. Provisioned bots merge into the dashboard registry from `stock_picks/current.already_accepted`, so they survive Cloud Run redeploys and appear on Fleet Overview immediately.
 
 > [!NOTE]
-> The earnings-date lookup behind candidate enrichment had an import bug fixed on 9 Dec (`get_yahoo_crumb_and_cookies` now imported locally in `fetch_earnings_date`) — stale earnings dates no longer silently blank out.
+> Earnings-date enrichment note: `get_yahoo_crumb_and_cookies` is imported at module top in `income_screener.py`; `fetch_earnings_date` locally **rebinds** the Yahoo crumb/cookie globals before refreshing them (fixed 9 Dec) — stale earnings dates no longer silently blank out.
 
 ---
 
@@ -73,7 +77,7 @@ Because multi-symbol scanning involves intensive external API calls and CPU proc
 1. **Concurrency Lock (`_stockpicker_lock`)**:
    - Only **one** scan can execute at a time. If an operator triggers a scan while another is running, the API responds with `409 Conflict: Scan already in progress`.
 2. **Hourly Rate Limiter**:
-   - The system enforces a strict limit: maximum **5 scans per hour** per session to protect API quotas.
+   - The system enforces a strict limit: maximum **10 runs per hour per session** (`429` when exceeded) to protect API quotas.
 3. **Background Execution**:
    - Scans execute in a background thread pool (`ThreadPoolExecutor(max_workers=1)`) so the web dashboard remains fully responsive.
 
