@@ -125,6 +125,7 @@ Each symbol operates with:
 
 ### 3. Architecture & Data Plane
 - [[Architecture-Deep-Dive]] — FastAPI backend & vanilla JS frontend internals
+- [[Agents-in-the-Engine]] — 🤖 Orchestrator, adaptive agents, feedback/learning/auditor roster, intents & contracts 🆕
 - [[Firestore-Data-Dictionary]] — Full collection and document schema reference
 - [[REST-API-Reference]] — Catalog of all ~90 REST API endpoints
 

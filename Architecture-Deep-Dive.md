@@ -101,6 +101,10 @@ There is **no single dedup helper** and **no `forceUpdate` flag** anywhere in th
 
 ---
 
+## 🤖 The Agents Behind the Telemetry
+
+Dashboard pages above describe surfaces; the decisions behind them come from the engine's agent roster — **AgentOrchestrator**, **AdaptiveEntry/PnL/CoveredCall agents**, **MLExitArbitrator**, the shadow **OpportunityEngine/Allocator**, **AdaptiveFeedbackEngine**, plus offline **LearningEngine** and **TradeLogAuditor**. Roles, contracts, intents, hard clamps, and per-agent observability: [[Agents-in-the-Engine]].
+
 ## ☁️ Serverless Cloud Run Optimization
 
 - **Statelessness**: The container holds zero durable local disk state. The session cookie is an **opaque** id (`secrets.token_urlsafe(32)`) backed by Firestore `dashboard_sessions` (+ in-memory cache) — it is not a signed self-contained token; all trade and configuration state is persisted in Firestore.

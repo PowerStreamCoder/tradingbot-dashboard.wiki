@@ -21,6 +21,7 @@
 
 ### 🏗️ Architecture & Data
 - [[Architecture-Deep-Dive]]
+- [[Agents-in-the-Engine|🤖 Agents in the Engine]] 🆕
 - [[Firestore-Data-Dictionary]]
 - [[REST-API-Reference]]
 
