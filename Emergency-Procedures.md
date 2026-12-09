@@ -60,7 +60,7 @@ If the web UI is unreachable or frozen, execute the API curl command directly fr
 ```bash
 curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/bots/NVDA/emergency-flatten-and-demote" \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: <YOUR_BOT_CONTROL_API_KEY>"
+  -H "Cookie: dashboard_session=<your session>"   # or X-API-Key: <BOT_CONTROL_API_KEY>
 ```
 
 ### Step 3: Verifying Net Flatness
@@ -85,19 +85,37 @@ If `is_flat` is `false`, log into the Interactive Brokers Trader Workstation (TW
 
 ---
 
-## 🛑 Level 3: Fleet Emergency Stop (All Bots)
+## 🛑 Level 3: Fleet Emergency Stop (All Bots) — 🆕 cancel-all first
 
-If the entire trading environment must be halted (e.g. system-wide pricing glitch, Google Cloud outage, or geopolitical black swan event):
+If the entire trading environment must be halted (e.g. system-wide pricing glitch, Google Cloud outage, or geopolitical black swan event), use the **fleet kill switch** (#493) — it is restart-proof and every bot acks on its next heartbeat (~5s):
 
-### Dashboard / Bot Control API Execution:
-1. Trigger the global stop via the Bot Control API endpoint (`POST /stop-bots`):
-   ```bash
-   curl -X POST "http://<vm-internal-ip>:5001/stop-bots" \
-     -H "X-API-Key: $BOT_CONTROL_API_KEY"
-   ```
-2. Individual bots can also be disabled or emergency-flattened via the Bot Control API:
-   - Disable bot: `POST /api/bot-control/bots/<bot_name>/disable`
-   - Emergency flatten & demote: `POST /api/bot-control/bots/<bot_name>/emergency-flatten-and-demote`
+### Step 1: Cancel-All (stop new entries fleet-wide)
+```bash
+curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/cancel-all" \
+  -H "Cookie: dashboard_session=<your session>" \
+  -d '{"confirm_fleet_cancel_all": true}'
+curl -s "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/status"
+```
+The halt stays in effect across restarts until explicitly cleared — there is no auto-expiry. (Dashboard session required; the UI emergency bar on Fleet Overview / Bot Focus does the same with typed `FLATTEN ALL` / `CLEAR` tokens.)
+
+### Step 2: Flatten-All (only with the halt active — else `409`)
+```bash
+curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/flatten-all" \
+  -H "Cookie: dashboard_session=<your session>" \
+  -d '{"confirm_fleet_flatten_all": true}'
+```
+### Step 3: Clear (re-enable entries) — only after the incident is understood
+```bash
+curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/fleet/clear" \
+  -H "Cookie: dashboard_session=<your session>"
+```
+
+### Alternative: global manager stop via the VM Bot Control API
+```bash
+curl -X POST "http://<vm-internal-ip>:5001/stop-bots" \
+  -H "X-API-Key: $BOT_CONTROL_API_KEY"
+```
+Individual bots can also be disabled or emergency-flattened via the Bot Control API (`/disable`, `/emergency-flatten-and-demote`). Note the automatic brakes may already have acted: at −5% fleet daily loss entries are halted for the ET day regardless.
 
 ### CLI Execution via Google Cloud VM:
 If Cloud Run or the API is unreachable, SSH directly into the trading VM:

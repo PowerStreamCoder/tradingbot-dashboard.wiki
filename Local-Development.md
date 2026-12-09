@@ -55,9 +55,14 @@ FIRESTORE_PROJECT_ID=project-dfe26779-9849-4c97-9b6
 BOT_CONTROL_API_URL=http://localhost:8000
 BOT_CONTROL_API_KEY=local_dev_secret_key
 
-# Master Access Secret for Web UI Bypass
+# Master Access Secret for Web UI Bypass (root secret for the TOTP login)
 DASHBOARD_ACCESS_SECRET=devpass123
+# Optional: explicit Base32 TOTP secret — overrides derivation from the root secret
+# DASHBOARD_TOTP_SECRET=
 ```
+
+> [!NOTE]
+> **Login locally:** production uses Google Authenticator TOTP derived from `DASHBOARD_ACCESS_SECRET`. Locally that still works — enrol the derived secret once (the dashboard exposes the otpauth URI helper in `access_code.py`, and `scripts/dashboard_access_code.py` prints the current code). With **no secret configured at all**, local dev falls back to the legacy `ddmmyy` date code; in production (`K_SERVICE` set) that fallback is disabled and every login fails closed. Never copy prod secrets into a dev `.env` casually — and never commit `.env`.
 
 > [!NOTE]
 > If you do not have active Google Cloud Application Default Credentials (ADC) configured locally, run:
@@ -78,8 +83,8 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8080
 ```
 
 1. Open your browser to: **`http://localhost:8080`**
-2. Enter today's rolling access code (`ddmmyy`) or your `DASHBOARD_ACCESS_SECRET` (`devpass123`).
-3. You will enter the live or mock dashboard.
+2. Enter the current **TOTP code** from your authenticator app (derived from `DASHBOARD_ACCESS_SECRET`). With no secret set, the legacy `ddmmyy` date code is accepted in dev only.
+3. You will enter the live or mock dashboard. (Known mirror drift: the bundled `config/bots.json` lists 6 bots vs 7 in the canonical config repo — load order prefers the sibling repo, so this only matters in isolated checkouts.)
 
 ---
 

@@ -119,5 +119,8 @@ gcloud run services update-traffic trading-dashboard \
 ```
 Traffic shifts within $<5\text{ seconds}$ with zero connection drops.
 
+> [!NOTE]
+> **Dashboard deploy ≠ trading-fleet deploy.** This pipeline ships only the Cloud Run UI. The VM trading fleet deploys separately as a **pinned code+config pair** (daily scheduled deploy, atomic VM lock, manifest = pinned SHAs, restart skipped off-hours when the live gateway `:4001` is down) — never hand-dispatch it for a status check. See [[Ecosystem-Map]] §4 and [[Trading-Engine-Whats-New]] §6. Dashboard-side, Firestore-fetched bot params are cached in the OS tempdir outside the repo (#192), and provisioned bots merge from Firestore so they survive redeploys.
+
 ---
 *Next: Learn how to set up local development in [[Local-Development]].*

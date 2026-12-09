@@ -2,6 +2,7 @@
 
 ### 🚀 Getting Started
 - [[Home]]
+- [[Trading-Engine-Whats-New|🆕 Engine Changes Dec 2026]]
 - [[Ecosystem-Map]]
 - [[Operator-Quickstart]]
 - [[Daily-Checklist-and-Runbook]]
@@ -11,6 +12,8 @@
 - [[View-Fleet-Overview]]
 - [[View-Bot-Focus]]
 - [[View-Performance-Scorecard]]
+- [[View-Agent-Efficiency]]
+- [[View-Audit-Review]]
 - [[View-Governance-Review]]
 - [[View-Learning-Review]]
 - [[View-StockPicker]]
@@ -32,5 +35,5 @@
 - [[Incident-Diagnostics-and-FAQ]]
 
 ---
-[🔗 Dashboard Repo](https://github.com/PowerStreamCoder/tradingbot-dashboard)  
+[🔗 Dashboard Repo](https://github.com/PowerStreamCoder/tradingbot-dashboard)
 [🌐 Cloud Run Production](https://trading-dashboard-w2n5czslna-uc.a.run.app)

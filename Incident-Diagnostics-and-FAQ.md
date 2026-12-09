@@ -25,7 +25,7 @@ This queries the codebase knowledge graph and returns known historical fixes.
 
 ---
 
-## ⚠️ Top 6 Common Traps & Fixes
+## ⚠️ Top 9 Common Traps & Fixes
 
 ### Trap 1: UI Elements Not Updating Despite Fresh Backend Data
 - **Symptom**: Polling occurs, but numbers on screen remain stale.
@@ -55,7 +55,22 @@ This queries the codebase knowledge graph and returns known historical fixes.
 - **Root Cause**: **Market Hours Protection** (Issue #98). Orders are strictly blocked outside Regular Trading Hours (09:30 - 16:00 EST).
 - **Remediation**: Verify the Market Status indicator in the top header. Manual intervention outside RTH is prohibited by design to prevent illiquid slippage.
 
-### Trap 6: Environment Variables Wiped on Cloud Run Deploy
+### Trap 6: Alert Storms, Missing Alerts, and the Two Different Send Paths
+- **Symptom A**: Your inbox is flooded (or suspiciously silent) after an incident.
+- **Root Cause**: There are two send paths with different rules. (1) The in-bot `NotificationManager`/`BotManager` path is **cross-process rate-limited** for HIGH (1/h… max 4/h, 12/day) and CRITICAL (max 4/h, 10/day) mail with exponential backoff; overflow goes to a digest spool (`overflow_action="digest"`), throttled receipts return `status:"rate_limited"` + `rate_limit_reason`. Identical ops alerts are additionally throttled to once per local day. (2) The auditor's one-shot path (`force_immediate`) **bypasses** that limiter by design and instead uses a cross-host claim ledger + delivery-receipt check (`delivered` must be true before anything is marked sent).
+- **Remediation**: Check the receipt status first (`sent|failed|queued|duplicate|disabled|rate_limited`). For medium/low items, expect the **17:00 ET daily verification digest** (auditor findings + VM-ops issues merged; it sends an explicit "0 open" confirmation — but raises on Firestore failure rather than faking zero). `force_immediate` bypass is intentional on the auditor path; don't "fix" it.
+
+### Trap 7: Fleet Health Probe Always Reports 0 Bots
+- **Symptom**: `ps … | grep "[l]auncher.py" | wc -l` returns `0` even mid-session.
+- **Root Cause**: Stale generated docs (`CLAUDE.md` files) still say `launcher.py`. The live process is `UniversalSMABot.py` (fixed in dashboard #199 / services #81 / config #126 on 6 Dec; some generated copies remain stale).
+- **Remediation**: Use the probe in [[Daily-Checklist-and-Runbook]] (resolve the VM IP first — it is not fixed; off-hours healthy = manager `active`, 0 bots).
+
+### Trap 8: Quote-Gateway Outage Looks Like a Crash Loop (#629)
+- **Symptom**: Paper bots restart-looping with quote errors when `:4001` (live read-only feed) is down; off-hours deploys appear to "restart nothing".
+- **Root Cause**: Pre-fix, the manager swallowed the outage and looped silently. Now it exits non-zero, paper falls back to its execution gateway (`:4002`) for quotes, and the daily deploy **skips the manager restart off-hours when `:4001` is down** (the 08:35/08:51 timers pick new code up at open).
+- **Remediation**: Check `:4001` first (`ss -ltn | grep 4001` on the VM), then the live-gateway container/2FA state. Deploys writing a `services-restart-skipped` marker are working as designed.
+
+### Trap 9: Environment Variables Wiped on Cloud Run Deploy
 - **Symptom**: Deploying a container causes all secrets and environment variables to vanish.
 - **Root Cause**: DevOps engineer ran `gcloud run deploy --set-env-vars` instead of `--update-env-vars` (Finding D25).
 - **Remediation**: Re-mount secrets immediately using `--update-secrets` as documented in [[Security-and-Auth]].
@@ -73,11 +88,14 @@ Each bucket has its own independent entry price, trailing stop-loss, and profit 
 ### Q: Why does the Performance Scorecard show "N/A" for letter grades?
 **A:** Under institutional data integrity rules (`services/performance_engine.py`), letter grades and annualized Sharpe/Sortino ratios are suppressed until a minimum statistical sample of closed trades (minimum 20 trades across 5 trading days) is accumulated. This prevents deceiving operators with statistically meaningless small-sample numbers.
 
-### Q: What is the $\pm 35\%$ Drift Safety Boundary?
-**A:** Adaptive agents (like the Feedback Agent) have the autonomy to adjust parameters like trailing stops or profit targets in response to changing volatility. To prevent runaway algorithmic drift, a hard mathematical clamp limits any adaptive parameter to within $\pm 35\%$ of its baseline setting declared in `bots.json`.
+### Q: What is the ±35% drift boundary?
+**A:** A **clamp**, not a reject gate: learned thresholds persisted from a baseline are clamped to `[0.65, 1.35] × baseline`. The binding safety gates are elsewhere — absolute per-parameter clamps (e.g. break-even lock R ∈ [0.5, 2.0]), a per-write step limit, provenance/CF-coverage requirements, and the feedback kill-switch/shadow modes. There are no 20/30/35% dashboard badge bands. See [[View-Governance-Review]].
 
 ### Q: How do covered calls interact with long stock positions?
-**A:** When an equity bot holds 100 or more shares across its buckets, the **Dual-Mode Covered Call Engine** evaluates whether to write an out-of-the-money call option ($\Delta \approx 0.20 - 0.30$). The premium received is immediately tracked as realized option income. If the stock rallies past the strike, the position rolls or closes as defined in `COVERED_CALL_STRATEGY_GUIDE.md`.
+**A:** When a long bucket holds ≥100 shares, the runtime-derived CC policy (`covered_call_policy.py`) decides — from live indicators, regime×mode posture (INCOME 14d / TOTAL_RETURN 7d tenors, offsets clamped 1–8%), suitability screens (ATR%, IV/HV), and the bounded IV surface — whether to write a call. Default posture is hold-to-expiry with no defensive roll; the whole legacy CC knob family (delta filters, roll triggers, strike offsets…) is rejected stale config. Premium is tracked with mark provenance (`optionMtmBasis`/`optionPnlConfidence`); collars (#532) and PMCC (#534) are default-off and paper-only. Overlay detail: [[View-Bot-Focus]] §3.
+
+### Q: December fingerprints worth knowing
+**A:** `losing_scale_out` in the auditor now accounts for context (a scale-out *below entry* was a real bug — entry-price guard + `URGENT` urgency shipped 9 Dec; a flagged finding with a guard in place is often pre-fix history). `fetchData is not defined` in bot-control handlers was a dashboard bug fixed by using `fetchInitialData()` (#201) — if a button throws ReferenceError, check the handler name first. Phantom-exit duplicates are blocked by exec-id dedup (`phantom_exit_duplicate_blocked`); a double P&L entry means the dedup key, not the market, moved.
 
 ---
 

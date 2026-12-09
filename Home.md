@@ -1,8 +1,11 @@
 # 🏠 TradingBot Dashboard — Mission Control
 
-Welcome to the **TradingBot Dashboard Wiki**.
+Welcome to the **TradingBot Dashboard Wiki** (updated **9 Dec 2026** — see [[Trading-Engine-Whats-New]] for everything that changed since the November edition).
 
 The **TradingBot Dashboard** is an institutional-grade, real-time monitoring, governance review, execution performance benchmarking, and bot control web application for the Interactive Brokers (IBKR) algorithmic trading ecosystem, deployed serverless on **Google Cloud Run**.
+
+> [!IMPORTANT]
+> **Headline engine changes since November:** the MTF entry veto is **removed** (live gates are now Regime + a 0.60× RVOL floor); the Opportunity → Exposure engine runs **shadow-only** on six canaries; exits use an **11-level cascade** with fleet-wide daily-loss (5%) and $180k gross-exposure brakes and a fleet cancel-all kill switch; a pre-market **thesis sentinel** re-scores open positions; dashboard auth is **TOTP and fail-closed in production**; paper trading now uses the **live read-only quote feed (:4001)**.
 
 ---
 
@@ -72,18 +75,26 @@ graph TD
 
 ## 🚀 Active Production Fleet Overview
 
-The trading system currently manages multi-bucket trend-following and adaptive option overlay strategies across core liquid symbols:
+Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper profile** (paper execution on the live read-only quote feed). `cc_mode` sets the objective — 7–14 day holds apply **only** to `INCOME`:
 
-- **NVDA** (Nvidia Corp): High-beta tech equity. Operates dual upward/downward buckets with adaptive trailing stop and covered call overlay.
-- **IWM** (Russell 2000 ETF): Broad small-cap exposure. Multi-bucket trend following with neutral regime participation.
-- **MSFT** (Microsoft Corp): Large-cap tech stability and systematic swing trading.
-- **CAT** (Caterpillar Inc): Cyclical industrial equity.
-- **QQQ** (Invesco QQQ Trust): Tech benchmark swing and volatility harvesting.
+| Symbol | `cc_mode` | Covered calls | Opportunity shadow |
+|:---|:---|:---|:---|
+| **NVDA** | TOTAL_RETURN | On | Shadow (Phase 2b canary) |
+| **IWM** | INCOME | On | Shadow label (Phase 3a) |
+| **MSFT** | TOTAL_RETURN | On | Shadow (Phase 2b) |
+| **CAT** | TOTAL_RETURN | Off (long + short capable) | Shadow label (Phase 3a) |
+| **QQQ** | INCOME | On | **Off** |
+| **AFRM** | TOTAL_RETURN | Off | Shadow (Phase 2b) |
+| **INSW** | GROWTH track | Off | Shadow (Phase 2b) |
+
+> [!NOTE]
+> Canonical registry is `tradingbot-config/bots.json` (7 bots). The dashboard's bundled mirror `config/bots.json` still lists 6 (no INSW) — load order prefers the sibling config repo, then the mirror, then Firestore-provisioned entries, so the fleet renders correctly, but mirror drift is worth knowing when debugging a missing tile locally.
 
 Each symbol operates with:
-- **10-Level Exit Cascade**: Trailing stops, dynamic profit targets, stop-loss guards, and time-based exits.
-- **Dual-Mode Covered Call Engine**: Automated call writing against accumulated stock buckets to capture volatility premium.
-- **Closed-Loop Feedback**: Live parameter tuning bounded within strict safety limits ($\pm35\%$).
+- **11-Level Exit Cascade**: `overnight_gap → emergency → stop_loss → atr_stop → peak_giveback_shield → trailing_stop → regime_flip → sma_slope → profit_target → max_hold → hold`, plus the Friday/weekend guard (carry only with ≥1.5R cushion) and the nightly overnight-hold gate (median gap ≤ 0.75× stop width, #607).
+- **Runtime-derived covered calls** (assignment-tolerant, hold-to-expiry default, no operator CC knobs) and bounded, default-off collars/PMCC (paper-only).
+- **Fleet risk brakes**: restart-proof daily-loss halt at **−5%**, hard **$180k** fleet gross-exposure cap, fleet cancel-all kill switch.
+- **Closed-loop feedback** bounded within strict safety limits ($\pm35\%$), now with provenance/CF measurement on [[View-Agent-Efficiency]].
 
 ---
 
@@ -100,6 +111,8 @@ Each symbol operates with:
 - [[View-Fleet-Overview]] — Multi-bot aggregate portfolio (`/`)
 - [[View-Bot-Focus]] — Symbol deep dive, candlestick charts, and buckets (`/bot-focus`)
 - [[View-Performance-Scorecard]] — Institutional benchmarking & SEC 605/606 (`/performance`)
+- [[View-Agent-Efficiency]] — Agent scorecards, CF attribution, opportunity quality (`/agent-efficiency`) 🆕
+- [[View-Audit-Review]] — Trade Log Auditor runs & findings (`/audit-review`) 🆕
 - [[View-Governance-Review]] — Adaptive action ledger and threshold adjustments (`/governance-review`)
 - [[View-Learning-Review]] — Nightly ML candidate review & regime analysis (`/learning-review`)
 - [[View-StockPicker]] — Scanner, sentiment analysis, and bot provisioning (`/stockpicker`)
@@ -108,7 +121,7 @@ Each symbol operates with:
 ### 3. Architecture & Data Plane
 - [[Architecture-Deep-Dive]] — FastAPI backend & vanilla JS frontend internals
 - [[Firestore-Data-Dictionary]] — Full collection and document schema reference
-- [[REST-API-Reference]] — Catalog of all ~42 REST API endpoints
+- [[REST-API-Reference]] — Catalog of all ~90 REST API endpoints
 
 ### 4. Safety & Control
 - [[Bot-Control-Protocol]] — VM proxy gateway, start/stop/reset commands

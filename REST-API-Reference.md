@@ -1,160 +1,145 @@
 # 📡 Complete REST API Reference
 
-The **TradingBot Dashboard** exposes approximately 42 REST API routes in `main.py`, providing interfaces for UI polling, broker telemetry, remote bot controls, and quantitative analysis.
-
----
-
-## 🔐 Authentication & Session Endpoints
-
-### `POST /authenticate`
-Authenticates a user session using today's rolling passkey or the master access secret.
-- **Request Body**:
-  ```json
-  { "access_code": "191126" }
-  ```
-- **Response `200 OK`**:
-  ```json
-  { "authenticated": true, "session_id": "sess_89f0a21...", "expires_in": 86400 }
-  ```
-- **Error `401 Unauthorized`**: If code is invalid.
-
----
-
-## 📊 Telemetry & State Endpoints
-
-### `GET /api/bot-overview`
-Returns the aggregated fleet metrics and active positions for all symbols.
-- **Used by**: Fleet Overview (`/`)
-- **Response**: List of symbol summaries including price, day change, total shares, unrealized P&L, realized P&L, active buckets, and covered call overlay.
-
-### `GET /api/bot-status/{symbol}`
-Fetches the real-time heartbeat and status for a specific symbol.
-- **Parameters**: `symbol` (e.g. `NVDA`, `IWM`)
-- **Response**:
-  ```json
-  {
-    "symbol": "NVDA",
-    "status": "RUNNING",
-    "last_heartbeat": "2026-11-19T10:24:00Z",
-    "pid": 14820,
-    "regime": "BULL"
-  }
-  ```
-
-### `GET /api/historical-bars/{symbol}`
-Returns OHLCV candlestick bars and rolling SMA indicators (5, 20, 200).
-- **Query Params**: `timeframe` (`1m` or `5m`, default `1m`), `limit` (default `100`).
-- **Response**: Array of bar objects with `open`, `high`, `low`, `close`, `volume`, `sma_fast`, `sma_medium`, `sma_trend`.
-
-### `GET /api/logs`
-Streams live logs from Firestore.
-- **Query Params**: `botId` (optional filter), `limit` (default `50`), `level` (`INFO`, `WARNING`, `ERROR`).
-
----
-
-## 📈 Quantitative Performance & P&L
-
-### `GET /api/engine-performance`
-Executes the institutional evaluation engine (`services/performance_engine.py`).
-- **Response Model**: `EnginePerformanceResponse`
-- **Query Params**: `period` (default `YTD`), `bot` (default `ALL`), `mode` (`all`/`paper`/`live`), `benchmark` (default `SPY`), `force` (bypass caches), `include_manual` (default `false`).
-- **Fields**: Composite score, letter grade (`A+` to `D`), execution quality metrics, Sharpe, Sortino, Calmar, SEC Rule 605 benchmarks, bot attribution table, and prioritized improvement levers.
-- **Manual-trigger exclusion**: operator verification/trial trades — manual dashboard entries and manual closures — are excluded from all statistics by default and reported as `manual_trades_excluded` / `manual_trades_excluded_pnl`. Set `include_manual=true` to restore them. Trade History and P&L endpoints are unaffected.
-
-### `GET /api/pnl-statement`
-Generates an institutional P&L portfolio statement.
-- **Query Params**: `period` (`today`, `wtd`, `mtd`, `ytd`, `custom`), `start_date`, `end_date`.
-- **Response**: Gross profit, net profit, option premiums, estimated commissions, win rate, profit factor.
-
-### `GET /api/trade-history/all`
-Returns historical closed and open trades.
-- **Query Params**: `symbol`, `limit`, `export` (`csv` or `json`).
-
----
-
-## 🕹️ Bot Control & Profile Management
+The **TradingBot Dashboard** exposes **~90 routes** in its single FastAPI app (`tradingbot-dashboard/main.py`, no separate routers) — UI pages, telemetry APIs, bot-control proxies, and the newer agent-efficiency / audit / sentinel surfaces. All routes below were verified against the code on 9 Dec 2026. 🆕 marks surfaces added or materially changed since 19 Nov 2026.
 
 > [!NOTE]
-> All bot control mutation endpoints require the `X-API-Key` header matching `BOT_CONTROL_API_KEY`.
-
-### `POST /api/bot-control/stop`
-Pauses signal generation for a specified bot.
-- **Body**: `{ "bot_name": "NVDA" }`
-
-### `POST /api/bot-control/restart`
-Restarts the target bot systemd service on the VM.
-
-### `POST /api/bot-control/switch-profile`
-Switches environment configuration between paper trading and real capital.
-- **Body**: `{ "profile": "live.json", "reason": "Monthly live cycle approval" }`
-
-### `POST /api/bot-control/bots/{bot_name}/emergency-flatten-and-demote`
-Liquidates all open positions at market price and demotes the bot to paper mode.
-- **Response `200 OK`**: `{ "status": "FLATTENING_INITIATED", "client_id": "cmd_4981" }`
-
-### `GET /api/bot-control/verify-flatness/{symbol}`
-Polls broker state to verify net zero exposure.
-- **Response**: `{ "symbol": "NVDA", "is_flat": true, "net_position": 0 }`
+> **Access model:** unauthenticated page hits get the login HTML; unauthenticated `/api/*` hits get `401`. Public bypasses: `/static`, `/authenticate`, `GET /api/health`, `GET /api/bot-configs`, `GET /api/bot-params*`, `GET /api/historical-bars/*`, `GET /api/logs`, learning-candidates GET/stats, `GET /api/option-events/*`, current-profile, verify-flatness, OPTIONS. The sentinel-internal path is token-guarded (not session). All other machine-writer endpoints now require a session **or** a valid `X-API-Key` — the old blanket exemption for bot writers is gone.
 
 ---
 
-## 🛡️ Manual Position Orders & Safeguards
+## 🔐 Authentication
 
-### `POST /api/create-position`
-Submits a manual position order.
-- **Body**: `{ "symbol": "NVDA", "side": "BUY", "quantity": 10, "bucket_group": "UPWARD" }`
-- **Safety**: Rejects with `409 Conflict` outside regular market hours.
-
-### `POST /api/close-position`
-Closes a specific bucket tranche.
-- **Body**:
-  ```json
-  {
-    "symbol": "NVDA",
-    "bucket_group": "UPWARD",
-    "bucket_id": 1
-  }
-  ```
-- **Safety**: Strictly requires scoped `(bucket_group, bucket_id)` pairs to prevent accidental liquidation of opposing directional buckets (Issue #65). Rejects with `409 Conflict` outside market hours (Issue #98).
+### `POST /authenticate`
+Google Authenticator **TOTP** login (6-digit, 30s step, ±1 step tolerance), constant-time compared, rate-limited 10/min. In production a missing `DASHBOARD_ACCESS_SECRET` fails closed — the legacy date code is dev-only. Success sets the HttpOnly `dashboard_session` cookie (24h) and records a `dashboard_sessions` doc.
+```json
+{ "access_code": "482913" }
+```
 
 ---
 
-## ⚖️ Governance & Learning Review
+## 📄 Pages
 
-### `GET /api/exit-governance`
-Returns pending `ExitDiff` proposals generated by offline tools.
-
-### `GET /api/applied-changes`
-Returns the real-time ledger of closed-loop adaptive changes.
-
-### `GET /api/learning-candidates`
-Returns the queue of unreviewed machine learning observations.
-
-### `POST /api/learning-candidates/decision`
-Records a supervisor decision on an ML candidate:
-- **Body**:
-  ```json
-  {
-    "candidate_id": "CAND-102",
-    "decision": "ACCEPT",
-    "operator": "quant_1"
-  }
-  ```
+`GET /` · `GET /dashboard` · `GET /bot-focus` · `GET /nvda-focus` · `GET /bot/{bot_id}` · `GET /performance` · `GET /pnl-reporting` · `GET /learning-review` · `GET /governance-review` · 🆕 `GET /audit` + `GET /audit-review` · 🆕 `GET /agent-efficiency`
 
 ---
 
-## 🎯 StockPicker & Regime Screener
+## 📊 Core telemetry & state
 
-### `GET /api/stock-picks`
-Fetches the latest ranked top-5 stock picks and sentiment scores.
+| Route | Purpose |
+|:---|:---|
+| `GET /api/health` | Public health: API + Firestore (`bot_status` probe) + config load. 200 / 503. |
+| `GET /api/metrics` | Service metrics. |
+| `GET /api/bot-overview` | Fleet aggregates, positions, covered-call overlay, per-bot capital. |
+| `GET /api/bot-status/{symbol}` | Heartbeat + strategy state for one bot (incl. `thesis_advisory` when pending). |
+| `GET /api/bot-configs` | Public registry view (canonical `tradingbot-config/bots.json`, mirror fallback, Firestore-provisioned merge). |
+| `GET /api/bot-params/{symbol}`, `GET /api/bot-params` | Resolved per-bot parameters incl. runtime adaptive overlays + effective thresholds. |
+| `GET /api/historical-bars/{symbol}` | OHLCV + SMA (5/20/200). `timeframe=1m\|5m`, `limit`. |
+| `GET /api/logs` | Firestore log stream. `botId`, `limit`, `level`. |
+| `GET /api/bot-metrics/{bot_id}` | Per-bot metrics bundle. |
+| `GET /api/trade-history`, `GET /api/trade-history/all` | Closed+open trades. `symbol`, `limit`, `mode` filters. |
+| `GET /api/trade-history/export` | CSV/JSON export. |
+| `GET /api/option-events/{entry_order_id}` | Option lifecycle for an entry, with mark provenance → displayed P&L confidence (`LIVE\|STALE\|MODEL\|UNMARKED`). |
 
-### `POST /api/stock-picks/run`
-Triggers an asynchronous scan across the equity universe.
-- **Safety**: Concurrency locked via `_stockpicker_lock`. Rate-limited to 5 runs per hour per session.
-
-### `POST /api/stock-picks/provision-bot`
-Automatically provisions an approved stock pick into `bots.json`.
-- **Body**: `{ "symbol": "AMD", "mode": "PAPER" }`
+### 🆕 Machine-writer endpoints (session or `X-API-Key` required)
+`POST /api/bot-overview/update` · `POST /api/bot-overview/delete-bucket` · `POST /api/logs/update` · `POST /api/pnl-sync` · `POST /api/trade-history/add` · `POST /api/pnl-statement/update` · `DELETE /api/trade-history/delete`
 
 ---
-*Next: Learn how remote commands execute in [[Bot-Control-Protocol]].*
+
+## 📈 Quantitative performance & P&L
+
+### `GET /api/engine-performance`
+`services/performance_engine.py`. Params: `period` (default `YTD`), `bot` (`ALL`), `mode` (`all|paper|live`), `benchmark` (`SPY`), `force`, 🆕 `include_manual` (default `false`).
+- **Manual exclusion:** manual dashboard entries/closures are excluded from statistics by default and reported as `manual_trades_excluded` / `manual_trades_excluded_pnl`. Trade History & P&L endpoints are unaffected.
+- Slippage is benchmarked from the **arrival mid** and requires arrival quotes (#499) — unmeasured is reported as unmeasured, never zero.
+
+### `GET /api/pnl-statement` 🆕 (duplicate registration — first wins)
+`period` (`today|wtd|mtd|ytd|custom`), `start_date`, `end_date`. Gross/net profit, option premiums, commissions, win rate, profit factor.
+
+---
+
+## 🕹️ Bot control & profile management
+
+All mutations proxy to the VM Bot Control API with `X-API-Key: BOT_CONTROL_API_KEY` (VM side fails closed when unset in production). Commands return `202` + `client_id`; poll `GET /api/bot-command-status/{client_id}`.
+
+| Route | Purpose |
+|:---|:---|
+| `POST /api/bot-control/stop` / `restart` | Pause / restart one bot's systemd service. Body `{ "bot_name": "NVDA" }`. |
+| `POST /api/bot-control/reset/{bot_name}` | Reset a bot process. |
+| `GET /api/bot-control/current-profile` | Current global profile (`paper.json`/`live.json`). |
+| `POST /api/bot-control/switch-profile` | Switch profile (flatness pre-flight, fail-closed on missing overview doc). |
+| `GET /api/bot-control/profile-audit` | Profile-switch audit trail (`profile_switch_audit`). |
+| `POST /api/bot-control/bots/{bot_name}/enable` · `disable` · `reset-override` · `promote` · `demote` | Per-bot lifecycle. |
+| `POST /api/bot-control/bots/{bot_name}/emergency-flatten-and-demote` | Market-liquidate + demote to paper. |
+| `GET /api/bot-control/verify-flatness/{symbol}` (alias `GET /api/verify-flatness/{symbol}`) | Poll broker flatness. |
+
+### 🆕 Fleet emergency controls (#493)
+| Route | Purpose |
+|:---|:---|
+| `POST /api/bot-control/fleet/cancel-all` | Fleet-wide cancel-all kill switch (typed confirmation token; sticky entry halt until `clear`). |
+| `POST /api/bot-control/fleet/flatten-all` | Flatten-all — requires an active cancel-all halt, else `409`. |
+| `POST /api/bot-control/fleet/clear` | Clear the halt and re-enable entries. |
+| `GET /api/bot-control/fleet/status` | Kill-switch ledger status (bots ack on heartbeat, ~5s). |
+
+---
+
+## 🛡️ Manual positions & sentinel decisions
+
+### `POST /api/create-position` · `POST /api/close-position`
+`409` outside the resolved bot's market hours (#98). Close requires scoped `(bucket_group, bucket_id)` (#65). Create accepts an optional operator `thesis`, captured in `entries.point_in_time_features` for the opportunity dataset.
+
+### 🆕 `POST /api/bot-status/{symbol}/thesis-advisory/decision`
+Tier-2 sentinel decision. **Browser session required — `X-API-Key` is deliberately insufficient.**
+```json
+{ "decision": "accept_exit", "expected_last_evaluated": "…", "reason": "thesis broken" }
+```
+`decision ∈ accept_exit | harvest_now | dismiss` (dismiss requires `reason`). `409` if not pending or the evaluation is stale. Writes an immutable `sentinel_advisory_decisions` record (`auto_executed: false`). The response returns a `follow_up` describing per-position `close-position` calls — the API **never queues an order**. `GET /api/sentinel-advisory-decisions?limit=&decision=` lists counts/records.
+
+---
+
+## ⚖️ Governance, learning & audit
+
+| Route | Purpose |
+|:---|:---|
+| `GET /api/learning-candidates` · `GET /api/learning-candidates/stats` | Nightly learning queue (resolved audit findings excluded). |
+| `POST /api/learning-candidates/decision` | `{candidate_id, decision: ACCEPT\|REJECT, operator, notes?}` |
+| `GET /api/exit-governance` | Offline `ExitDiff` proposals + structured exit-surface review decisions. |
+| `GET /api/applied-changes` | Adaptive-change ledger (with provenance fields). |
+| 🆕 `GET /api/adaptive-actions` | Raw `adaptive_action_log` (deduped, CF/provenance fields). |
+| 🆕 `GET /api/exit-telemetry/snapshots` | Cascade branch telemetry snapshots (tick fires separated from realized exits). |
+| 🆕 `GET /api/audit/runs` · `GET /api/audit/runs/{run_id}` | Auditor runs with per-check outcomes. |
+| 🆕 `GET /api/audit/findings` · `POST /api/audit/findings/{key}/status` | Findings + operator status decisions. |
+| 🆕 `GET /api/entry-decisions?limit=&symbol=` | Latest `entry_decisions` (ALLOWED/BLOCKED funnel, max 200). |
+
+---
+
+## 🤖 Agent efficiency 🆕
+
+| Route | Purpose |
+|:---|:---|
+| `GET /api/agent-efficiency/summary` | Fleet agent scorecards. |
+| `GET /api/agent-efficiency/bot/{symbol}` | Per-symbol scorecards. |
+| `GET /api/agent-efficiency/history?agent=&window=` | Rolling S-score history. |
+| `GET /api/agent-efficiency/alerts` | Governance/safety alerts. |
+| `POST /api/agent-efficiency/daily-digest` | Trigger daily digest. |
+
+Includes opportunity quality (`opportunity_candidate_count`, quality bands/reasons, `mean_opportunity_confidence`, latest thresholds) and `rvol_too_low` block attribution. See [[View-Agent-Efficiency]].
+
+---
+
+## 🎯 StockPicker & sentinel admin
+
+| Route | Purpose |
+|:---|:---|
+| `GET /api/stock-picks` | Ranked picks + accepted/provisioned merge. |
+| `POST /api/stock-picks/run` | Async scan (single-flight lock, hourly rate limit). |
+| `POST /api/stock-picks/accept` · `reject` | Accept/reject a pick (thesis capture on accept). |
+| `GET /api/stock-picks/parameter-advice` | SMA/sizing advice for a symbol. |
+| `POST /api/stock-picks/provision-bot` | 🆕 Forwards **full `bot_params`** to VM `POST /provision-bot` — zero-config runtime provisioning, no `bots.json` edit, no restart (#592/#189). |
+| `GET /api/stock-picks/feedback/status` · `POST .../feedback/run-audit` · `POST .../feedback/execution` | StockPicker feedback loop. |
+| 🆕 `GET /api/stock-picks/sentinel/status` | Sentinel enable state + last run. |
+| 🆕 `POST /api/stock-picks/sentinel/audit` | Session-triggered audit run. |
+| 🆕 `POST /api/stock-picks/sentinel/audit/internal` | VM systemd trigger — `X-Sentinel-Token` header, `503` if server token unset, `401` on mismatch. |
+| 🆕 `POST /api/stock-picks/sentinel/toggle` | Enable/disable sentinel. |
+
+---
+*Next: [[Bot-Control-Protocol]] and [[Firestore-Data-Dictionary]].*

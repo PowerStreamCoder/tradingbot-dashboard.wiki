@@ -4,18 +4,23 @@ This runbook establishes standard operating procedures (SOP) for operators super
 
 ---
 
-## 🌅 1. Pre-Market Routine (09:00 – 09:30 EST)
+## 🌅 1. Pre-Market Routine (08:30 – 09:30 ET)
 
-The pre-market window is dedicated to verifying connectivity, ensuring systemd services are healthy, and clearing overnight alerts before market liquidity opens.
+The pre-market window runs on a fixed automation chain — verify each link rather than assuming it:
 
-### Pre-Market Checklist
+| Time (ET) | Automation | Operator check |
+|:---|:---|:---|
+| 08:30 | **Thesis Sentinel audit** (`sentinel-audit.timer`) re-scores open positions vs entry thesis | Review Tier-2 advisories on Bot Focus; decide `accept_exit` / `harvest_now` / `dismiss` (dismiss needs a reason). Flat bots suppress advisories. A `degraded` (non-FULL-quality) run publishes **no** baseline — do not trade on stale scores. |
+| 08:35 | **Live IB Gateway pre-open start** (`:4001`, 2FA-safe) | Confirm `:4001` listening. Paper quotes are read from this feed; if it is down at boot the fleet (correctly) refuses to start. |
+| 08:51 | **Fleet start** (`trading-bot-manager-start.timer`) | All 7 tiles → `RUNNING`, heartbeats <30s. |
+| — | Fleet health probe (read-only) | `IP=$(gcloud compute instances list --filter=name=trading-bot-vm --format='value(networkInterfaces[0].accessConfigs[0].natIP)')` then `ssh -i ~/.ssh/tradingbot_deploy i030983@$IP 'systemctl is-active trading-bot-manager; ps -eo cmd \| grep "[U]niversalSMABot.py" \| wc -l; systemctl list-timers --all \| grep trading-bot-manager'` — off-hours the healthy state is manager `active` with **0** bots (trading window 08:51–16:39 ET). ⚠️ Grep must be `UniversalSMABot.py`; stale docs saying `launcher.py` always report 0. |
+
+### Pre-Market Checklist (continued)
 
 | Check | Target State | Dashboard Verification / Action |
 |:---|:---|:---|
-| **VM Services** | `Active (running)` | Systemd timer `tradingbot-manager.timer` triggers at 09:00 EST. |
-| **IBKR Gateway** | `Connected` | Verify no IBKR disconnect errors in the live log console. |
-| **Bot Heartbeats** | `<30s Latency` | Check that all active bot tiles show `RUNNING` in green. If `UNKNOWN`, check VM process status. |
-| **Overnight Candidates** | `Reviewed` | Open `/learning-review` and `/governance-review`. Accept or reject pending parameter adjustments. |
+| **Overnight Candidates** | `Reviewed` | Open `/learning-review`, `/governance-review`, and `/audit-review`. Accept/reject pending items; resolved audit findings no longer flood the learning queue. |
+| **Fleet risk state** | Brakes armed | Daily-loss brake rests at 0% with a fresh ET-day baseline; gross exposure under the $180k cap. |
 | **Macro Events** | `Noted` | Check economic calendar for FOMC, CPI, NFP releases that may trigger extreme volatility pauses. |
 
 ### Interpreting Bot Status Tiles
@@ -69,39 +74,35 @@ flowchart TD
 ```
 
 ### Intraday Key Checks:
-- **Covered Call Delta & Expiration**: On symbols with option overlays (e.g. `NVDA`), inspect the Covered Call tile. Ensure written calls maintain target delta ($\Delta \approx 0.20 - 0.30$) and monitor roll thresholds if the underlying stock approaches the strike.
+- **Covered Call Posture & Expiration**: CC eligibility/strike are runtime-derived per regime×mode (INCOME 14d tenor, TOTAL_RETURN 7d; offsets clamped 1–8%) — there are no operator delta/roll knobs to check. Default posture is hold-to-expiry; verify premium and mark confidence (`LIVE` vs `STALE`/`MODEL`) on the tile instead of chasing deltas. Collars/PMCC are default-off and paper-only.
 - **Adaptive Parameter Drift**: On `/governance-review`, check that closed-loop adjustments remain well within the $\pm35\%$ safety threshold. If an agent is aggressively tightening stops due to localized noise, review the adaptive log.
 - **API Latency & Firestore Quotas**: Ensure header latency pill stays green (<2s).
 
 ---
 
-## 🌆 4. Market Close Routine (15:45 – 16:15 EST)
+## 🌆 4. Market Close Routine (15:45 – 16:45 ET)
 
-Market close requires confirming end-of-day order execution, position flatness for intraday strategies, and P&L sign-off.
+Market close requires confirming end-of-day order execution, the overnight-carry gates, and P&L sign-off.
 
 ### Market Close Checklist
 
-| Step | Time (EST) | Task & Verification |
+| Step | Time (ET) | Task & Verification |
 |:---|:---|:---|
-| **1. Stop New Entries** | 15:45 | Bots automatically transition to close-only mode. Verify no new upward/downward buckets initiate. |
-| **2. Day Trade Liquidation** | 15:55 – 16:00 | Intraday day-trading bots flatten all positions to zero. Verify net quantity is `0` via `/api/bot-control/verify-flatness/{symbol}`. |
+| **1. Stop New Entries** | 15:30–15:45 | New entries stop in the last 60 min (overnight-entry cutoff, #607). Verify no new buckets initiate. Friday/early-close: carry only with ≥1.5R cushion. |
+| **2. Overnight Carry Check** | 16:00 | Every overnight hold must pass the #607 gate (median gap ≤ 0.75× stop width, fresh realtime quote) and have a valid broker-side stop. Holds that fail are exited by the engine — investigate any surprise overnight exit in `/audit-review`. |
 | **3. Swing Positions Check** | 16:00 | Confirm swing buckets held overnight have valid broker-side stop orders attached. |
 | **4. Option Expirations** | 16:05 | For contracts expiring today, verify assignment or worthless expiration status in the option overlay panel. |
-| **5. Daily P&L Sign-Off** | 16:15 | Open `/pnl-reporting` and cross-verify realized P&L against the Interactive Brokers daily account statement. |
+| **5. Fleet Stop** | 16:39 | `trading-bot-manager-stop.timer` runs the 25-second graceful shutdown (selective cancellation, atomic state persist). |
+| **6. Daily P&L Sign-Off** | 16:45 | Trade Log Auditor runs (25 checks). Open `/pnl-reporting` and cross-verify realized P&L against the Interactive Brokers daily account statement. |
 
 ---
 
-## 🌙 5. Nightly Autonomous Jobs (16:30 – 20:00 EST)
+## 🌙 5. Nightly Autonomous Jobs
 
-After market hours, automated analytical engines execute to prepare the system for the next trading day:
-1. **StockPicker Screener (`16:30 EST`)**:
-   - Runs multi-symbol screening on S&P 500 / Russell 2000 universe.
-   - Calculates momentum, liquidity, and integrates NewsAPI / Finnhub sentiment scores.
-   - Outputs top-5 picks to `/stockpicker`.
-2. **Nightly Learning Engine (`18:00 EST`)**:
-   - Evaluates closed trades across all buckets.
-   - Discovers trade cluster anomalies and writes candidate parameter improvements to Firestore.
-   - Operators review candidates in `/learning-review` before 09:00 EST the following morning.
+After market hours, automated engines prepare the next trading day:
+1. **Trade Log Auditor (`16:45 ET`)**: 25 integrity/anomaly/trade-logic checks → `/audit-review`. HIGH findings alert immediately (rate-limited); medium/low roll into the daily verification digest.
+2. **StockPicker Screener**: multi-symbol screening on S&P 500 / Russell 2000 universe with momentum, liquidity, and NewsAPI / Finnhub sentiment. Outputs top picks to `/stockpicker`. Provisioning is now zero-config (full `bot_params` forwarded to the VM) — see [[View-StockPicker]].
+3. **Nightly Learning Engine (`23:00 ET`)**: evaluates closed trades across regimes, writes candidate improvements to `learning_candidates` (manual entries and resolved audit findings excluded). Review in `/learning-review` before the 08:30 sentinel run.
 
 ---
 *Next: Learn how to handle emergencies and risk shutdowns in [[Emergency-Procedures]].*

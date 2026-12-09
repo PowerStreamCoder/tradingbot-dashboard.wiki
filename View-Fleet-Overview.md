@@ -56,8 +56,8 @@ Each bot in the fleet is represented by a responsive card updating in real time:
 
 ### Card Elements:
 1. **Header & Status Indicator**:
-   - Bot Identifier (e.g. `NVDA-SMA5-200`).
-   - Status Badge: `RUNNING` (active loop), `STOPPED` (inactive), `UNKNOWN` (heartbeat timeout).
+   - Bot Identifier (e.g. `NVDA-SMA5-200`). The fleet is the 7 enabled bots in `tradingbot-config/bots.json` (IWM, NVDA, MSFT, CAT, QQQ, AFRM, INSW) — all paper profile.
+   - Status Badge: `RUNNING` (active loop), `STOPPED` (inactive), `UNKNOWN` (heartbeat timeout). A single offline bot must **not** mark the whole fleet paused (#188): fleet-level pause state is derived only from bots that actually report it.
 2. **Current Market Regimes**:
    - **`BULL` (Green)**: Fast SMA > Medium SMA > Trend SMA. Long entries active.
    - **`NEUTRAL` (Yellow)**: Mixed indicators. Limited entries if neutral trading is enabled in `bots.json`.
@@ -89,10 +89,15 @@ Each bot in the fleet is represented by a responsive card updating in real time:
   - `Qty`: Number of shares or option contracts.
   - `Fill Price`: Actual price reported by IBKR execution report.
   - `Signal Price`: Price at which the bot algorithm generated the signal.
-  - `Slippage`: Difference between fill price and signal price. Green indicates price improvement; red indicates negative execution drag.
+  - `Slippage`: Benchmarked from the **arrival mid** (#499-faithful execution metrics; requires arrival quotes — unmeasured cells stay unmeasured, never faked as zero).
+  - Manual dashboard entries are excluded from fleet statistics (win rate, P&L pillars) unless explicitly included.
   - `Status`: `CONFIRMED` (verified against broker), `FALLBACK` (signal price used), `PENDING`.
 
 ---
+
+## 🚨 Fleet Emergency Bar (🆕 #166/#493)
+
+The overview carries compact fleet emergency controls: **Cancel-All** (typed confirmation), **Flatten-All** (requires the active halt, else `409`), and **Clear**, backed by `GET /api/bot-control/fleet/status`. The kill-switch ledger is restart-proof and bots ack on heartbeat (~5s). Reach for it before per-symbol flattening when the *fleet* is the problem — see [[Emergency-Procedures]].
 
 ## ⚙️ Backend Data Pipeline & Polling
 

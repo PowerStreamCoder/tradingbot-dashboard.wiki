@@ -1,171 +1,103 @@
 # 🗄️ Firestore Collections & Data Dictionary
 
-Google Cloud Firestore (Native Mode) serves as the centralized, real-time persistence layer connecting the production trading VM runtime (`tradingbot-bots`) with the Cloud Run dashboard (`tradingbot-dashboard`).
+Google Cloud Firestore (Native Mode) is the persistence layer between the VM bot runtime (writer), the Cloud Run dashboard (reader + small control writes), and offline tools. Updated 9 Dec 2026 — collections verified against `.collection(...)` call sites in all three codebases.
+
+> [!IMPORTANT]
+> **Direction of travel:** bots write telemetry; the dashboard reads it. Dashboard writes are limited to sessions, profile-switch audit, learning decisions, sentinel decisions, audit-finding status, and runtime controls. Since November the writer endpoints are session/`X-API-Key` gated (see [[REST-API-Reference]]).
 
 ---
 
 ## 📚 Collection Summary
 
-| Collection Name | Write Frequency | Written By | Primary Read Path in Dashboard |
-|:---|:---|:---|:---|
-| **`bot_overview`** | Every 15–30s | VM Bot Runtime | `GET /api/bot-overview` (Fleet Overview & Top Cards) |
-| **`bot_status`** | Every 30s | VM Base Bot | `GET /api/bot-status/{symbol}` (Heartbeat & Status Tiles) |
-| **`historical_bars`** | Every 1m / 5m | Live Bar Engine | `GET /api/historical-bars/{symbol}` (Candlestick Charts) |
-| **`trades`** | On every fill | Execution Engine | `GET /api/trade-history/all` (P&L Statements, Scorecard) |
-| **`bot_logs`** | On log event | Python Logger | `GET /api/logs` (Live Terminal Console) |
-| **`applied_changes`** | On adaptive shift | Feedback Agent | `GET /api/applied-changes` (Governance Review) |
-| **`learning_candidates`**| Nightly | Learning Engine | `GET /api/learning-candidates` (Learning Review) |
-| **`stock_picks`** | On scan run | StockPicker | `GET /api/stock-picks` (StockPicker Screener) |
-| **`option_events`** | On option fill | Covered Call Eng | `GET /api/option-events/{id}` (Option Overlay Panel) |
+### Written by bots (VM runtime)
+
+| Collection | Written by | Notes |
+|:---|:---|:---|
+| **`bot_overview`** (doc `current`) | bots + bot-control-api | Positions, buckets, unrealized P&L, allocated capital. Dashboard resolves allocated capital + unrealized P&L from bucketed records (#181/#182). |
+| **`bot_status`** | `base.py` heartbeat | Health, regime, `thesis_advisory{action,status:PENDING_OPERATOR_REVIEW,auto_executed:false}`, frozen `initial_score*` baseline fields. |
+| **`historical_bars`** | bar engine | 1m/5m OHLCV + SMA5/20/200. |
+| **`trades`** | execution engine | Fills with arrival-mid slippage provenance (#499); manual entries flagged for exclusion. |
+| **`entries`** | entry handler | 🆕 **Every entry-leg order id** recorded here (#642), incl. broker-adopted legs (`entry_source=broker_adoption`). Carries `entry_metadata.point_in_time_features`, `signalId`, `thesis`, `code_sha`, `config_sha`. |
+| **`entry_decisions`** | dashboard client in bots | 🆕 Per-gate ALLOWED/BLOCKED funnel verdicts (feeds agent-efficiency + ontology checks). Distinct from `entries`. |
+| **`opportunity_candidates`** | opportunity engine | 🆕 Shadow candidates: `shadow_only: true`, `order_placed: false`, `features.entry_quality_*`, one `signal_id` per episode. |
+| **`opportunity_allocations`** | opportunity allocator | 🆕 Shadow allocation verdicts (caps/budget reasons). |
+| **`opportunity_auto_paper_executions`** | Phase-3a path | Paper-label executions (internal path, default-off). |
+| **`option_events`** | options manager | CC/collar/PMCC lifecycle; `option_mtm_basis ∈ {BROKER_MID, STALE_BROKER_MID, BLACK_SCHOLES, INTRINSIC_FALLBACK, UNAVAILABLE}` → display confidence `LIVE\|STALE\|MODEL\|UNMARKED` (stale after 300s). |
+| **`bot_logs`** | logger (via `/api/logs/update`) | Live terminal. |
+| **`bots`** (`bot_{client_id}`) | bots + provisioning | Registration + sentinel baseline snapshot (`sentinel_score_snapshot{score, quality_full, data_quality, …}`) + frozen `initial_score` per bucket. |
+| **`learning_candidates`** | learning engine | Nightly queue; dashboard records decisions back. |
+| **`adaptive_action_log`** | adaptive feedback engine | 🆕 Canonical adaptive ledger: structured operator feedback, CF attribution, `realized_r`, provenance, dedup keys. (`applied_changes` remains the dashboard-facing view.) |
+| **`exit_telemetry_snapshots`** | exit telemetry | 🆕 Cascade-branch counters; tick fires separated from realized exits. |
+| **`exit_governance`** | exit governance | `ExitDiff` proposals + review decisions. |
+| **`broker_executions`** | auditor collectors (tools) | Same-day broker snapshot for `broker_missing_fill` reconciliation. |
+
+### Written by dashboard
+
+| Collection | Purpose |
+|:---|:---|
+| **`dashboard_sessions`** | Auth sessions (24h). |
+| **`profile_switch_audit`** | Every profile switch/promote/demote. |
+| **`bot_runtime_controls`** | Runtime control flags read by bots. |
+| **`account_overview/current`** | Aggregated account view. |
+| **`sentinel_advisory_decisions`** | 🆕 Immutable Tier-2 decision records (`{symbol}:{eval}:{action}`, `auto_executed:false`). |
+| **`audit_runs` / `audit_findings`** | 🆕 Auditor output mirrored for `/audit-review`; finding-status decisions write back here. |
+| **`stock_picks/current`** | Latest scan + accepted/provisioned merge (survives redeploys). |
+| **`stockpicker_factor_ledger/current`** · **`stockpicker_rejection_analysis/current`** | StockPicker feedback aggregates. |
+| **`execution_metrics`** | F1/F5 cascade+lock-hold timings (`cascade_ns`, `cascade_ns_cc`, funnel counters `entry_blocked_*`). |
+
+### Ops
+
+| Collection | Purpose |
+|:---|:---|
+| **`system_health/current`** | Published by the services ops-watchdog (gateway memory, swap, missed runs) for the daily verification digest. |
 
 ---
 
-## 📑 Detailed Collection Schemas
+## 📑 Key document shapes (abridged)
 
-### 1. Collection: `bot_status`
-- **Document ID**: Symbol identifier (e.g. `NVDA`, `IWM`, `MSFT`).
-- **Purpose**: Real-time heartbeat used to verify bot process vitality.
-
+### `bot_status/{symbol}`
 ```json
 {
-  "symbol": "NVDA",
-  "status": "RUNNING",
-  "last_heartbeat": "2026-11-19T10:24:00.120Z",
-  "pid": 14820,
-  "regime": "BULL",
-  "mode": "LIVE_TRADING",
-  "uptime_seconds": 5420,
-  "active_buckets_count": 2,
-  "version": "v5.2.0"
+  "symbol": "NVDA", "status": "RUNNING",
+  "last_heartbeat": "2026-12-09T14:24:00Z",
+  "regime": "BULL", "mode": "paper",
+  "initial_score": 81.2, "initial_score_quality_full": true,
+  "thesis_advisory": { "action": "THESIS_INVALIDATION_EXIT",
+    "status": "PENDING_OPERATOR_REVIEW", "auto_executed": false }
 }
 ```
 
----
-
-### 2. Collection: `bot_overview`
-- **Document ID**: `portfolio_summary` or symbol-specific doc.
-- **Purpose**: High-level position sizing and directional bucket breakdowns.
-
+### `entries/{id}` (entry-leg record)
 ```json
 {
-  "symbol": "NVDA",
-  "current_price": 146.50,
-  "day_change_pct": 2.14,
-  "total_shares": 25,
-  "avg_cost": 144.92,
-  "unrealized_pnl": 39.50,
-  "realized_pnl": 450.00,
-  "buckets": [
-    {
-      "bucket_group": "UPWARD",
-      "bucket_id": 1,
-      "size": 10,
-      "avg_cost": 144.50,
-      "stop_loss": 143.00,
-      "profit_target": 152.00,
-      "entry_time": "2026-11-19T09:35:12Z"
-    },
-    {
-      "bucket_group": "UPWARD",
-      "bucket_id": 2,
-      "size": 15,
-      "avg_cost": 145.20,
-      "stop_loss": 144.10,
-      "profit_target": 154.00,
-      "entry_time": "2026-11-19T09:48:40Z"
-    }
-  ],
-  "covered_call": {
-    "contract": "NVDA 261127C00155000",
-    "strike": 155.00,
-    "delta": 0.24,
-    "premium_received": 245.00,
-    "open_option_pnl": 35.00
-  }
+  "symbol": "NVDA", "entry_source": "sma_crossover | broker_adoption | opportunity_engine",
+  "order_id": "…", "signalId": "…", "thesis": "operator text (manual only)",
+  "code_sha": "…", "config_sha": "…",
+  "entry_metadata": { "point_in_time_features": { "mtf_alignment": 0.4, "rvol": 1.2 } }
 }
 ```
 
----
-
-### 3. Collection: `historical_bars`
-- **Document ID**: Formatted as `{symbol}_{timeframe}_{timestamp}`.
-- **Purpose**: Provides OHLCV candlestick data and calculated moving averages.
-
+### `opportunity_candidates/{id}` (shadow — never an order)
 ```json
 {
-  "symbol": "NVDA",
-  "timeframe": "1m",
-  "timestamp": "2026-11-19T10:24:00Z",
-  "open": 146.40,
-  "high": 146.55,
-  "low": 146.38,
-  "close": 146.50,
-  "volume": 28450,
-  "sma_fast": 146.20,
-  "sma_medium": 145.40,
-  "sma_trend": 142.10
+  "signal_id": "…", "thesis": "trend_continuation", "shadow_only": true,
+  "order_placed": false,
+  "features": { "entry_quality_band": "base", "entry_quality_rvol_floor": 0.6,
+                "entry_quality_min_confidence": 0.55 }
 }
 ```
 
----
-
-### 4. Collection: `trades`
-- **Document ID**: Unique trade execution ID (e.g. `TRD-20261119-0042`).
-- **Purpose**: Complete execution audit trail for SEC Rule 605 benchmarking and P&L statements.
-
-```json
-{
-  "trade_id": "TRD-20261119-0042",
-  "bot_id": "NVDA-SMA5-200",
-  "symbol": "NVDA",
-  "side": "BUY",
-  "qty": 10,
-  "fill_price": 146.48,
-  "signal_price": 146.45,
-  "slippage": 0.03,
-  "broker_order_id": "IB-9841285",
-  "commission": 1.00,
-  "timestamp": "2026-11-19T10:14:02.340Z",
-  "bucket_group": "UPWARD",
-  "bucket_id": 1,
-  "execution_status": "CONFIRMED",
-  "reconciled": true
-}
-```
+### `trades/{id}`
+As before (fill/signal/slippage/commission/bucket scope), plus: slippage is benchmarked from the **arrival mid** (#499) and a verdict requires an arrival quote; manual-trade flags drive the `include_manual=false` exclusion everywhere except raw trade history.
 
 ---
 
-### 5. Collection: `applied_changes`
-- **Document ID**: Auto-generated document ID.
-- **Purpose**: Living ledger of autonomous adaptive agent adjustments.
+## 🗃️ Indexing & performance notes
 
-```json
-{
-  "timestamp": "2026-11-19T10:12:45Z",
-  "symbol": "NVDA",
-  "agent": "AdaptiveFeedbackAgent",
-  "parameter": "trailing_stop_pct",
-  "old_value": 0.025,
-  "new_value": 0.021,
-  "baseline_value": 0.025,
-  "drift_pct": -16.0,
-  "within_safety_bounds": true,
-  "reason": "ATR increased by 22% over 1-hour window; tightening trailing stop to protect unrealized gains"
-}
-```
+1. **Composite indexes** (unchanged): `trades (symbol, timestamp)`, `bot_logs (botId, timestamp)`, `applied_changes (symbol, timestamp)`.
+2. **TTL:** `bot_logs` ~30 days; 1-minute `historical_bars` ~14 days (daily bars persist).
+3. **Dashboard query discipline:** ordering fallbacks + daily rollups + LRU cache clamping keep polling queries bounded (#139 perf pass, Nov 21); Firestore-fetched bot params are cached in the OS tempdir, **outside** the repo (#192).
+4. **Auditor memory mirror:** the Trade Log Auditor treats Firestore as authoritative and reconciles its local memory against it each run — stale findings close instead of re-alerting.
 
 ---
-
-## 🗃️ Indexing & Performance Rules
-
-To ensure query performance remains $<200\text{ ms}$:
-1. **Composite Indexes**:
-   - `trades`: Composite index on `(symbol ASC, timestamp DESC)`.
-   - `bot_logs`: Composite index on `(botId ASC, timestamp DESC)`.
-   - `applied_changes`: Composite index on `(symbol ASC, timestamp DESC)`.
-2. **TTL (Time-To-Live) Policies**:
-   - `bot_logs`: Documents older than **30 days** automatically expire via Firestore TTL policy to manage storage costs.
-   - `historical_bars`: 1-minute intraday bars expire after **14 days** (macro daily bars persist indefinitely).
-
----
-*Next: Review all backend endpoints in [[REST-API-Reference]].*
+*Next: [[REST-API-Reference]] and [[Architecture-Deep-Dive]].*

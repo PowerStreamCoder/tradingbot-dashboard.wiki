@@ -1,96 +1,92 @@
 # 🔒 Security, Secret Manager & Access Codes
 
-This document details the security posture, authentication barriers, and credential management protocols of **`tradingbot-dashboard`**.
+Updated 9 Dec 2026. The November edition described a daily date passcode as the primary login — that is **no longer true in production**.
 
 ---
 
 ## 🏛️ Security Architecture Overview
 
-The dashboard operates under a **defense-in-depth model**:
-
 ```mermaid
 graph TD
-    User["Operator / Browser"] --> Gate["1. Daily Access Passcode Gate<br/>(access_code.py)"]
-    Gate --> Session["2. Signed Session Cookie<br/>(session_id / 24hr TTL)"]
-    Session --> App["3. FastAPI Application<br/>(Cloud Run Container)"]
-    App --> IAM["4. GCP Service Account IAM"]
-    IAM --> Vault["5. GCP Secret Manager<br/>(Encrypted Key Vault)"]
-    IAM --> FS[("6. Cloud Firestore<br/>(Native IAM Rules)")]
-    App --> RPC["7. Bot Control RPC<br/>(X-API-Key Barrier)"]
+    User["Operator / Browser"] --> Gate["1. TOTP Gate (Google Authenticator)<br/>(access_code.py, RFC 6238)"]
+    Gate --> Session["2. dashboard_session cookie<br/>(HttpOnly, 24h, SameSite=lax)"]
+    Session --> App["3. FastAPI App (Cloud Run)<br/>CORS allow-list, /docs off in prod"]
+    App --> IAM["4. Service Account IAM"]
+    IAM --> Vault["5. GCP Secret Manager"]
+    IAM --> FS[("6. Firestore")]
+    App -->|"X-API-Key (constant-time compared)"| RPC["7. VM Bot Control API (fail-closed)"]
+    VMsvc["systemd sentinel-audit"] -->|"X-Sentinel-Token"| Sentinel["8. Sentinel internal endpoint"]
 ```
 
 ---
 
-## 🔐 Authentication Algorithms (`access_code.py`)
+## 🔐 Authentication — TOTP, fail-closed (#157, #175)
 
-Access to the dashboard is protected by an interactive gate upon first visit:
+`tradingbot-dashboard/access_code.py` implements RFC 6238 TOTP with the Python standard library only:
 
-### 1. Daily Rolling Passcode (Standard)
-- Automatically generated using today's calendar date in UTC/Eastern:
-  $$\text{Format: } \mathbf{ddmmyy}$$
-- *Example*:
-  - Date: November 19, 2026
-  - Daily Passcode: `191126`
-- Rotates automatically at 00:00 UTC.
+- **Secret:** `DASHBOARD_ACCESS_SECRET` (or explicit Base32 `DASHBOARD_TOTP_SECRET`). The root secret is SHA-256-hashed, truncated to 20 bytes, Base32-encoded → the key enrolled in Google Authenticator.
+- **Code:** 6 digits, 30-second step, accepted within ±1 step (±30s) via constant-time comparison.
+- **Production detection:** `is_production()` = Cloud Run (`K_SERVICE` set) **or** `ENVIRONMENT ∈ {production, prod}` **or** `DASHBOARD_STRICT_AUTH ∈ {1, true}`.
+- **Fail-closed (#497):** in production, a missing secret makes `access_code()` raise and `code_matches()` return `False` for everything. The legacy `ddmmyy` date code is a **dev/test-only fallback** for unconfigured local runs — it is publicly derivable and must never be reachable in prod.
+- **Session:** `POST /authenticate` (10/min) → `secrets.token_urlsafe(32)`, 24h expiry, `dashboard_session` cookie (HttpOnly, Secure on https/`K_SERVICE`, SameSite=lax), mirrored to Firestore `dashboard_sessions`.
 
-### 2. Master Access Secret (Override)
-- For automated testing, CI/CD health checks, and permanent workstations.
-- Configured in GCP Secret Manager under `DASHBOARD_ACCESS_SECRET`.
-- Validated via constant-time string comparison (`hmac.compare_digest`) to prevent timing side-channel attacks.
+### What `X-API-Key` can and cannot do
+- Middleware accepts `X-API-Key` matching `BOT_CONTROL_API_KEY` (constant-time) for API access, and forwards it to the VM.
+- **Exception:** Tier-2 sentinel decisions (`POST .../thesis-advisory/decision`) require a **browser session** — an API key alone is deliberately insufficient, because they can trigger position exits.
+- Machine-writer endpoints (`bot-overview/update`, `trade-history/add`, …) are **no longer exempt**: session or `X-API-Key` required.
+- VM Bot Control API: fail-closed `401` when `BOT_CONTROL_API_KEY` is unset in prod; accepts `X-API-Key` or `Authorization: Bearer`. (Test bypass exists only under pytest/Flask TESTING.)
+
+### Hardening (#175, `security_hardening.py`)
+Explicit CORS origin allow-list (wildcard rejected; credentials enabled only for listed origins), OpenAPI/Swagger/ReDoc **disabled in production**, ticker/document/month validators and text cleaning (control-char strip, 2000-char bound) at handlers. Firebase Auth was explicitly scoped out (#174).
+
+---
+
+## 🗝️ Sentinel token (separate secret)
+
+The pre-market sentinel audit is triggered by systemd, not a human:
+
+- File: `/home/i030983/.sentinel_audit` on the VM (`root:root`, `chmod 600`, provisioned out-of-band from Secret Manager — never in git).
+- Format is a systemd `EnvironmentFile`: the **single line must be** `SENTINEL_AUDIT_TOKEN=<token>`. A bare token line is unread → the endpoint returns `401`. Handler returns `503` when the server-side token is unset, `401` on mismatch (constant-time).
+- The services deploy workflow only arms `sentinel-audit.timer` when that exact line pattern is present.
 
 ---
 
 ## 🗝️ Google Cloud Secret Manager Vault
 
-All production credentials, tokens, and API keys are stored encrypted at rest in **Google Cloud Secret Manager** in project `project-dfe26779-9849-4c97-9b6`:
+Project `project-dfe26779-9849-4c97-9b6`:
 
-| Secret Name | Destination in Container | Purpose |
-|:---|:---|:---|
-| **`BOT_CONTROL_API_KEY`** | Environment variable | Pre-shared key for authenticating VM Bot Control API calls |
-| **`DASHBOARD_ACCESS_SECRET`** | Environment variable | Master authentication passkey for web UI |
-| **`NEWSAPI_KEY`** | Environment variable | API token for NewsAPI financial headline sentiment |
-| **`FINNHUB_API_KEY`** | Environment variable | API token for Finnhub quotes and company sentiment |
-| **`ALPHAVANTAGE_API_KEY`** | Environment variable | API token for AlphaVantage macro and sector indicators |
-| **`SEC_USER_AGENT`** | Environment variable | Required user-agent declaration for SEC EDGAR queries |
+| Secret Name | Purpose |
+|:---|:---|
+| **`BOT_CONTROL_API_KEY`** | Pre-shared key for dashboard→VM bot control (both directions fail-closed). |
+| **`DASHBOARD_ACCESS_SECRET`** | Root secret for the TOTP login. Missing in prod = nobody can log in (by design). |
+| **`DASHBOARD_TOTP_SECRET`** | Optional explicit Base32 TOTP key (overrides derivation). |
+| **`NEWSAPI_KEY` / `FINNHUB_API_KEY` / `ALPHAVANTAGE_API_KEY` / `SEC_USER_AGENT`** | StockPicker external data. |
+| *(sentinel token)* | VM-local `/home/i030983/.sentinel_audit` + dashboard env; see above. |
 
 ---
 
 ## ⚠️ The Cloud Run Env Var Trap (Finding D25 / Issue #97)
 
 > [!CAUTION]
-> **CRITICAL OPERATIONAL RULE FOR DEVOPS / SRE:**  
-> Cloud Run CLI commands handle environment variables differently depending on the flags used:
-> 
-> - **`--update-secrets`**: Mounts or updates secrets from Secret Manager without affecting plain environment variables.
-> - **`--update-env-vars KEY=VAL`**: Merges plain environment variables into the container without overwriting other keys.
-> - **`--set-env-vars KEY=VAL`**: **DESTRUCTIVE**. Replaces the ENTIRE environment dictionary, instantly wiping all other variables and secrets!
-> 
-> **NEVER execute `gcloud run deploy --set-env-vars` on production.** Always use `--update-env-vars` or `--update-secrets`.
+> - `--update-secrets`: mounts secrets without touching plain env vars. ✅
+> - `--update-env-vars KEY=VAL`: merges plain vars. ✅
+> - `--set-env-vars KEY=VAL`: **DESTRUCTIVE** — replaces the entire env dictionary. 🚫 **Never use on production.**
 
-### Correct Deployment Command Example:
 ```bash
-# Correct way to update secrets
 gcloud run services update trading-dashboard \
-  --region=us-central1 \
-  --project=project-dfe26779-9849-4c97-9b6 \
+  --region=us-central1 --project=project-dfe26779-9849-4c97-9b6 \
   --update-secrets=BOT_CONTROL_API_KEY=BOT_CONTROL_API_KEY:latest,DASHBOARD_ACCESS_SECRET=DASHBOARD_ACCESS_SECRET:latest
 
-# Correct way to update plain variables
 gcloud run services update trading-dashboard \
-  --region=us-central1 \
-  --project=project-dfe26779-9849-4c97-9b6 \
+  --region=us-central1 --project=project-dfe26779-9849-4c97-9b6 \
   --update-env-vars=BOT_CONTROL_API_URL=http://10.128.0.4:8000
 ```
 
 ---
 
-## 🛡️ Least-Privilege IAM Configuration
+## 🛡️ Least-Privilege IAM (unchanged)
 
-The Cloud Run execution service account (`trading-dashboard-sa@project-dfe26779-9849-4c97-9b6.iam.gserviceaccount.com`) is granted only strictly necessary permissions:
-- **`roles/secretmanager.secretAccessor`**: Read-only access to designated secrets.
-- **`roles/datastore.user`**: Read/write access to Firestore collections.
-- **`roles/logging.logWriter`**: Emits operational application logs to Cloud Logging.
-- It has **zero** Compute Engine administrative or SSH privileges.
+`trading-dashboard-sa@...`: `secretmanager.secretAccessor`, `datastore.user`, `logging.logWriter`. No Compute Engine admin/SSH.
 
 ---
-*Next: Learn how to build and deploy the dashboard in [[Cloud-Run-Deployment]].*
+*Next: [[Cloud-Run-Deployment]] and [[Incident-Diagnostics-and-FAQ]].*

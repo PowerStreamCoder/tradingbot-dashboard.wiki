@@ -1,6 +1,9 @@
-# 🎯 StockPicker Screener & Regime Sentinel (`/stockpicker`)
+# 🎯 StockPicker Screener & Bot Provisioning (`/stockpicker`)
 
 The **StockPicker** interface (`/stockpicker`) is an autonomous multi-symbol screening, sentiment analysis, and bot provisioning engine that identifies high-probability trading opportunities across the US equity universe.
+
+> [!IMPORTANT]
+> **Two different "sentinels" — don't confuse them.** (1) This page's old subtitle called StockPicker a "Regime Sentinel"; (2) the **In-Flight Thesis Sentinel** (#214) is a separate pre-market *risk monitor for open positions* whose admin endpoints happen to live under `/api/stock-picks/sentinel/*` (`status`, `audit`, `audit/internal`, `toggle`). It never generates trades. See [[View-Bot-Focus]] §6 and [[Trading-Engine-Whats-New]] §6.
 
 ---
 
@@ -54,15 +57,16 @@ The dashboard displays candidates in order of composite score:
 
 ---
 
-## 🚀 Single-Click Bot Provisioning
+## 🚀 Single-Click Bot Provisioning (🆕 zero-config, #592/#189)
 
 When an operator or supervisor approves a pick:
-1. Click the **`[ PROVISION BOT ]`** button on the candidate card.
-2. The dashboard calls `POST /api/stock-picks/provision-bot`:
-   - Queries `GET /api/stock-picks/parameter-advice` for optimal fast/medium/trend SMA parameters and bucket sizing.
-   - Appends the symbol configuration entry to `bots.json`.
-   - Provisions the bot under paper trading mode first to verify live feed stability.
-   - Updates the Fleet Overview with the new bot tile.
+1. Click **`[ PROVISION BOT ]`** on the candidate card (custom capital/ATR/CC overrides optional; operator `thesis` is captured for the opportunity dataset).
+2. The dashboard calls `POST /api/stock-picks/provision-bot`, which builds the **complete `bot_params`** (template + expert-advisor advice from `GET /api/stock-picks/parameter-advice` + score/track context) and forwards the full payload to the VM `POST /provision-bot` with `X-API-Key`.
+3. The VM persists params + registry entry into the **runtime dir** (`TRADINGBOT_RUNTIME_DIR`) — **no git-tracked `bots.json` edit, no fleet restart**. `bot_manager` discovers the bot at its next start; if the caller omits params/client_id, the VM falls back to the Firestore `bots` doc.
+4. Provisioned bots merge into the dashboard registry from `stock_picks/current.already_accepted`, so they survive Cloud Run redeploys and appear on Fleet Overview immediately.
+
+> [!NOTE]
+> The earnings-date lookup behind candidate enrichment had an import bug fixed on 9 Dec (`get_yahoo_crumb_and_cookies` now imported locally in `fetch_earnings_date`) — stale earnings dates no longer silently blank out.
 
 ---
 

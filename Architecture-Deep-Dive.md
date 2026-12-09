@@ -56,12 +56,14 @@ graph TD
 - Prevents long-running analytical calculations from blocking real-time polling loops.
 
 ### 2. Service Layer Modularization
-To keep `main.py` clean and maintainable, analytical logic is decoupled into specialized services:
+All ~90 routes still live in the single `main.py` FastAPI app (no sub-routers); analytical logic is decoupled into specialized services:
 - **`services/performance_engine.py`**: Computes Sharpe, Sortino, Calmar, SEC Rule 605 execution quality benchmarks, and algorithmic letter grades.
 - **`services/pnl_statement_engine.py`**: Multi-timeframe portfolio statements, broker reconciliation calculations, and commission modeling.
-- **`stockpicker/core.py` & `stockpicker/runner.py`**: Screener algorithms, sentiment aggregation, and candidate scoring.
-- **`access_code.py`**: Daily rolling passcode algorithm.
-- **`market_hours.py`**: Canonical session and market holiday validation.
+- 🆕 **`services/agent_efficiency_service.py`** (+ `agent_efficiency_notifier.py`): measures agent outcomes — CF attribution, opportunity quality (`rvol_too_low`, legacy buckets), governance health alerts — from `adaptive_action_log`, `entry_decisions`, `opportunity_candidates`, and `trades`.
+- **`stockpicker/core.py` & `runner.py`** (+ `sentinel.py`): Screener algorithms, sentiment aggregation, candidate scoring, and the In-Flight Thesis Sentinel scoring (FULL-quality gate, tiered advisories).
+- **`access_code.py`**: TOTP (RFC 6238) login; **fail-closed in production** (legacy date code is dev-only). See [[Security-and-Auth]].
+- 🆕 **`security_hardening.py`**: CORS allow-list, production OpenAPI disabling, input validators.
+- **`market_hours.py`**: Canonical session and market holiday validation (vendored copy of the bots engine module).
 
 ---
 

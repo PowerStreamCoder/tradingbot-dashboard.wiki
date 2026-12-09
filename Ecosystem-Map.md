@@ -12,8 +12,8 @@ The **TradingBots** ecosystem is an institutional multi-repository algorithmic t
 | **`tradingbot-bots`** | Production trading bot runtime, 11-level exit cascade, adaptive multi-agent ecosystem (PnL, Entry, Covered Call, Feedback, Orchestrator), and execution engine | Python 3.11, `ib-insync`, `asyncio`, pandas | [Bots Spec](https://github.com/PowerStreamCoder/tradingbot-bots) |
 | **`tradingbot-config`** | Central authority for bot registries (`bots.json`), volatility presets, environment profiles (`paper.json`, `live.json`), and macro calendars | JSON, Python validation suite | [Config Spec](https://github.com/PowerStreamCoder/tradingbot-config) |
 | **`tradingbot-documentation`** | Central system documentation, formal RFCs, operator runbooks, baseline logs, and living findings register (F1–F20, D1–D36) | Markdown, Mermaid | [Docs Repo](https://github.com/PowerStreamCoder/tradingbot-documentation) |
-| **`tradingbot-services`** | Systemd service units, market open/close automation timers, systemd failure alerting, and VM health scripts | Linux systemd, Bash | [Services Repo](https://github.com/PowerStreamCoder/tradingbot-services) |
-| **`tradingbot-tools`** | High-fidelity live-engine backtesting harness, Bot Parameter Lab (`tune_bot_params.py`), offline Trade Log Auditor, and AST Knowledge Graph | Python 3.11, pytest, Firestore | [Tools Repo](https://github.com/PowerStreamCoder/tradingbot-tools) |
+| **`tradingbot-services`** | Systemd units/timers (fleet start/stop, sentinel audit, auditor, learning, watchdog), dual IB-gateway containers (paper `:4002`, live `:4001` with 2FA-safe restarts), deploy lock | Linux systemd, Bash, Docker | [Services Repo](https://github.com/PowerStreamCoder/tradingbot-services) |
+| **`tradingbot-tools`** | High-fidelity live-engine backtesting harness, Bot Parameter Lab (`tune_bot_params.py`), offline Trade Log Auditor (25 checks), knowledge-graph/ontology layer | Python 3.11, pytest, Firestore | [Tools Repo](https://github.com/PowerStreamCoder/tradingbot-tools) |
 | **GCP Secret Manager** | Centralized, encrypted secrets vault holding API keys, TOTP 2FA seeds, and runtime credentials | GCP Secret Manager, IAM, KMS | Cloud Platform |
 
 ---
@@ -30,9 +30,12 @@ sequenceDiagram
     participant Dash as Cloud Run Dashboard
     participant Op as Human Operator / Quant
 
-    Note over Systemd,Bots: 09:00 EST Pre-Market Initialization
+    Note over Systemd,Bots: 08:30 ET Sentinel audit (thesis re-score, FULL-quality gate)
+    Systemd->>Dash: POST /api/stock-picks/sentinel/audit/internal (X-Sentinel-Token)
+    Note over Systemd,Bots: 08:35 ET Live gateway pre-open start (:4001, 2FA-safe)
+    Note over Systemd,Bots: 08:51 ET Fleet start (trading-bot-manager)
     Systemd->>Bots: Start bot processes (e.g. tradingbot-nvda.service)
-    Bots->>IBKR: Connect API socket (7497/4002)
+    Bots->>IBKR: Orders :4002 (paper) / :4001 (live); paper quotes read-only :4001
     Bots->>FS: Write bot_status (status: RUNNING, timestamp)
 
     Note over Dash,FS: Continuous Real-Time Polling
@@ -58,11 +61,13 @@ sequenceDiagram
 ## 📦 Data Contracts & Interfaces
 
 ### 1. VM Runtime to Firestore Telemetry
-The production runtime (`tradingbot-bots`) does **not** host a public web server. Instead, it pushes telemetry asynchronously to Firestore:
-- **`bot_status`**: Heartbeat updated every ~30 seconds. If `last_heartbeat` is >2 minutes old, the dashboard marks the bot as `UNKNOWN`.
+The production runtime (`tradingbot-bots`) does **not** host a public web server (the Flask Bot Control API is a separate systemd service). Instead, it pushes telemetry asynchronously to Firestore — full list in [[Firestore-Data-Dictionary]]:
+- **`bot_status`**: Heartbeat updated every ~30 seconds. If `last_heartbeat` is >2 minutes old, the dashboard marks the bot as `UNKNOWN`. Also carries the sentinel `thesis_advisory` posture.
 - **`bot_overview`**: Symbol summary, current active buckets (upward vs downward), unrealized/realized P&L, current market regime.
 - **`historical_bars`**: Intraday 1-minute and 5-minute OHLCV candles with rolling SMA indicators.
-- **`trades`**: Execution log capturing fill price, signal price, slippage, execution timestamps, and commission drag.
+- **`trades` / `entries` / `entry_decisions`**: fills, entry-leg records (every entry order id, incl. broker adoptions), and per-gate ALLOWED/BLOCKED verdicts.
+- **`opportunity_candidates` / `opportunity_allocations`**: shadow Opportunity Engine telemetry (no orders).
+- **`option_events`**: covered-call lifecycle with mark provenance (`optionMtmBasis`/`optionPnlConfidence`).
 
 ### 2. Dashboard to VM Runtime (Bot Control RPC)
 When an operator issues a command on the dashboard (e.g. Pause, Restart, Reset, Switch Profile, Close Bucket):
@@ -71,9 +76,12 @@ When an operator issues a command on the dashboard (e.g. Pause, Restart, Reset, 
 - The VM runtime processes the command asynchronously and returns a `client_id` for status polling.
 
 ### 3. Offline Tools to Dashboard
-- **`tradingbot-tools`** executes nightly parameter optimization and exit rule analysis.
-- When an improvement candidate is found, it writes an `ExitDiff` proposal or learning candidate into Firestore.
-- The dashboard surfaces these proposals on the `/governance-review` and `/learning-review` tabs for human operator or automated agent approval.
+- **`tradingbot-tools`** executes nightly parameter optimization, the 16:45 ET Trade Log Auditor (25 checks → `audit_runs`/`audit_findings`), and exit-rule analysis.
+- The **Nightly Learning Engine** (23:00 ET) writes `learning_candidates`; resolved auditor findings are routed *out* of that queue.
+- The dashboard surfaces proposals on `/governance-review`, `/learning-review`, and `/audit-review`; measured agent outcomes land on `/agent-efficiency`.
+
+### 4. Deployment Contract (pinned pair)
+Code and config deploy as **one pinned pair**: the daily scheduled deploy resolves config `main` once, validates both halves before touching the VM, syncs them in one window under an atomic deploy lock, asserts the manifest matches the pinned SHAs, regenerates timers, and restarts once (skipping the restart off-hours when the live gateway `:4001` is down). Manual workflow dispatch is discouraged — see [[Cloud-Run-Deployment]].
 
 ---
 *Next: Learn how to access and navigate the dashboard in [[Operator-Quickstart]].*

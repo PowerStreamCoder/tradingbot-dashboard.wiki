@@ -8,7 +8,7 @@ The **Bot Focus** view (`/bot-focus` or `/bot/{bot_id}`) provides single-symbol 
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ SYMBOL SELECTOR: [ NVDA ]  [ IWM ]  [ MSFT ]  [ CAT ]  [ QQQ ]       STATUS: RUNNING ● │
+│ SYMBOL SELECTOR: [ NVDA ][ IWM ][ MSFT ][ CAT ][ QQQ ][ AFRM ][ INSW ]  STATUS: RUNNING ● │
 │ Price: $146.50 (+2.14%)    Regime: BULL     Buckets Active: 2/5     Unr P&L: +$650.00  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 
@@ -69,7 +69,7 @@ The trading system partitions position allocation into independent **Buckets** r
 - **`Bucket ID`**: Sequential identifier (e.g. `#1`, `#2`).
 - **`Size`**: Quantity of shares allocated to this specific tranche.
 - **`Avg Cost`**: Execution fill price for this tranche.
-- **`Stop Loss`**: Trailing stop level dynamically updated by the 10-level exit cascade.
+- **`Stop Loss`**: Trailing stop level dynamically updated by the **11-level exit cascade** (`overnight_gap → emergency → stop_loss → atr_stop → peak_giveback_shield → trailing_stop → regime_flip → sma_slope → profit_target → max_hold → hold`). The trailing stop is clamped at the entry price once the break-even lock engages, and every exit quantity is clamped against the bucket's *remaining* quantity — a displayed stop that looks "loose" after a partial scale-out is correct bookkeeping, not drift.
 - **`Target`**: Algorithmic profit-taking target.
 - **`Close Button`**: Allows the operator to liquidate an individual bucket prematurely.
   - *Safety Guard*: Scoped `(bucket_group, bucket_id)` pairs are strictly required by the API to prevent accidental liquidation of opposing buckets (Issue #65).
@@ -77,14 +77,15 @@ The trading system partitions position allocation into independent **Buckets** r
 
 ---
 
-## 🛡️ 3. Dual-Mode Covered Call Overlay
+## 🛡️ 3. Covered Call Overlay (runtime-derived)
 
-When stock positions reach sufficient size (or cross threshold tranches), the **Dual-Mode Covered Call Engine** systematically writes short call options to capture volatility risk premium:
-- **Active Contract**: Strike price and expiration date.
-- **Option Delta ($\Delta$)**: Monitored between $0.20$ and $0.30$ to balance premium collection against upside forfeiture.
-- **Premium Captured**: Initial cash credit received upon call sale.
-- **Mark-to-Market P&L**: Current unrealized profit/loss on the option contract.
-- **Roll / Assignment Status**: Signals if the call contract is entering the assignment danger zone.
+CC eligibility is decided **at runtime** from live indicators and position quality (D7 #503) — there is no regime allow-list and no operator delta/roll knobs (the whole legacy CC knob family is rejected as stale config). What the tile shows now:
+
+- **Active Contract**: strike/expiration chosen by the regime×mode posture matrix (INCOME: 14d tenor; TOTAL_RETURN: 7d; offsets clamped 1–8%, premium 0.20–1.50%).
+- **Mark provenance → P&L confidence**: every option mark carries a basis (`BROKER_MID`, `STALE_BROKER_MID`, `BLACK_SCHOLES`, `INTRINSIC_FALLBACK`, `UNAVAILABLE`); the tile renders confidence `LIVE | STALE | MODEL | UNMARKED` (stale after 300s). A `MODEL`/`UNMARKED` P&L is an estimate — do not flatten on it without checking the chain.
+- **Premium Captured / Mark-to-Market P&L**: as before, but read through the confidence above.
+- **Posture**: default is hold-to-expiry with no defensive roll (roll seam is dormant `NO_ROLL`); protective collars (#532) and PMCC spreads (#534) are default-off and **paper-only**. The `VOLATILITY_LOCKOUT` sentinel action blocks *new* calls when active.
+- **Suitability is always on**: calls are skipped on extreme ATR%, thin IV/HV, etc. — a missing call is usually the screen working, not a bug.
 
 ---
 
@@ -97,13 +98,22 @@ When stock positions reach sufficient size (or cross threshold tranches), the **
 
 ---
 
-## 🎛️ 5. Bot Control Drawer
+## 🎯 5. Opportunity & Entry-Quality Panel (🆕 #528/#202)
+
+Below the bucket matrix, the panel shows the bot's `opportunity_mode` and the four live `Base *` thresholds fed by `AdaptiveEntryAgent` (`min_confidence`, `rvol_floor`, `adx_soft_floor`, `breakout_atr_mult`) plus the latest `entry_quality_band` (relaxed/base/strict). Remember: the engine is **shadow-only** — this panel is measurement. There is no MTF veto to inspect anymore; entries are gated by Regime + the 0.60× RVOL floor, and blocks attribute as `rvol_too_low` / `regime_mismatch` in `/api/entry-decisions`. (CAT/IWM "paper labels" additionally require the VM env opt-in; the code default is off.)
+
+## 🛡️ 6. Thesis Sentinel Advisory (🆕 #214)
+
+If the 08:30 ET sentinel audit raised a Tier-2 advisory for this bot, a banner shows the pending action (`THESIS_INVALIDATION_EXIT` / `EARLY_CALL_HARVEST`) with positions in scope. Decide here: `accept_exit` / `harvest_now` / `dismiss` (reason required) — session-authenticated only, `409` if superseded. Accepting returns follow-up `close-position` steps; **nothing auto-executes**. Tier-1 (`TIGHTEN_STOPS`) and `VOLATILITY_LOCKOUT` apply automatically and are visible as tightened stops / blocked new calls.
+
+## 🎛️ 7. Bot Control Drawer
 
 Allows authorized operators to send remote control instructions to the VM runtime:
 - **`Pause / Resume`**: Suspends signal generation without altering stops.
 - **`Restart Bot`**: Restarts the systemd unit on the VM.
 - **`Switch Profile`**: Switches configuration between `paper.json` and `live.json`.
 - **`🚨 Emergency Flatten & Demote`**: Liquidates all equity and option positions at market price and drops the bot to paper mode. See [[Emergency-Procedures]].
+- **Fleet controls** (compact emergency bar, #166): `FLATTEN ALL` (requires an active cancel-all halt) and `CLEAR` — see [[Bot-Control-Protocol]] §6.
 
 ---
 *Next: Learn how quantitative execution quality is measured in [[View-Performance-Scorecard]].*

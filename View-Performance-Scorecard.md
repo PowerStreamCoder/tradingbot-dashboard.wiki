@@ -12,7 +12,8 @@ The performance engine (`services/performance_engine.py`) operates under strict 
 > **Data Integrity Principles (v2.0):**
 > 1. **Zero Fabrication**: Any metric that cannot be directly measured from logged fills is explicitly marked `None` / `UNMEASURED` rather than substituted with industry "typical" constants.
 > 2. **Small-Sample Guard**: Letter grades are suppressed (`N/A`) and risk ratios are withheld from annualization until a statistically meaningful sample of closed trades and session days is recorded.
-> 3. **Execution Grounding**: Slippage, effective spread, and price improvement are computed directly against recorded broker execution reports (`trades` collection).
+> 3. **Execution Grounding**: Slippage, effective spread, and price improvement are computed directly against recorded broker execution reports (`trades` collection). Since #499, slippage is benchmarked from the **arrival mid** and requires arrival quotes (both mids, realtime feed) — without them the metric is reported unmeasured (`None`/`UNMEASURED`), not zero-filled.
+4. **Manual-trade exclusion**: manual dashboard entries and manual closures are excluded from every statistic by default (counted separately as `manual_trades_excluded` / `manual_trades_excluded_pnl`); pass `include_manual=true` to include them. Allocated capital is resolved from `bot_overview` + bot params (#181) so pillars don't silently use fallback capital.
 
 ---
 
@@ -70,8 +71,8 @@ To ensure order routing achieves best execution under FINRA/SEC mandates:
 
 | Metric | Calculation | Target Standard |
 |:---|:---|:---|
-| **Effective Spread** | $2 \times |P_{\text{fill}} - P_{\text{midpoint}}|$ | Narrower than quoted spread |
-| **Price Improvement** | $\text{Rate of fills where } P_{\text{fill}} < P_{\text{signal}}$ (for buys) | $>25\%$ of orders |
+| **Effective Spread** | $2 \times |P_{\text{fill}} - P_{\text{arrival mid}}|$ (arrival-mid benchmark, #499) | Narrower than quoted spread |
+| **Price Improvement** | $\text{Rate of fills better than arrival mid}$ | $>25\%$ of orders |
 | **Execution Latency** | Time elapsed from bot order submission to broker fill receipt | $<450\text{ ms}$ |
 | **Fill Confirmation Rate** | $\frac{\text{Trades with Verified Broker Order ID}}{\text{Total Logged Trades}}$ | $100\%$ |
 | **Reconciliation Rate** | % of bot trade P&L values matching broker Flex Query within $\pm\$0.02$ | $>99.5\%$ |

@@ -35,10 +35,11 @@ sequenceDiagram
 
 ## 🔐 Authentication & The `X-API-Key` Barrier
 
-All control commands sent from Cloud Run to the VM require the `X-API-Key` header:
-- The secret key is stored in GCP Secret Manager under `BOT_CONTROL_API_KEY`.
-- Any command received by the VM without a matching key is immediately rejected with `403 Forbidden` and logged as a security alert.
-- Plain web requests to the dashboard cannot execute bot control without passing through the dashboard's authenticated session layer.
+All control commands sent from Cloud Run to the VM require the `X-API-Key` header (the VM also accepts `Authorization: Bearer`):
+- The secret key is stored in GCP Secret Manager under `BOT_CONTROL_API_KEY`; comparison is constant-time on both sides.
+- **Fail-closed:** if `BOT_CONTROL_API_KEY` is unset in production, the VM rejects every command (`401`) and the dashboard forwards no key. A missing key is a misconfiguration alarm, not an open door.
+- Plain web requests cannot execute bot control without passing through the dashboard's authenticated session layer.
+- **One deliberate exception:** Tier-2 sentinel decisions require a browser session — `X-API-Key` alone is insufficient (see [[REST-API-Reference]]).
 
 ---
 
@@ -64,7 +65,16 @@ All control commands sent from Cloud Run to the VM require the `X-API-Key` heade
 
 ### 5. `Reset Overrides`
 - **Endpoint**: `POST /api/bot-control/bots/{bot_name}/reset-override`
-- **Behavior**: Clears memory-cached adaptive parameters modified by the feedback agent and re-initializes the bot from canonical settings in `bots.json`.
+- **Behavior**: Clears memory-cached adaptive parameters modified by the feedback agent and re-initializes the bot from canonical settings in `bots.json`. (VM-local adaptive override files are *stripped with warning* for derived keys instead of rejecting startup — a stale learning artifact must never crash the fleet.)
+
+### 6. 🆕 Fleet Emergency Controls (#493)
+- **Endpoints**: `POST /api/bot-control/fleet/cancel-all`, `.../flatten-all`, `.../clear`; `GET .../fleet/status`
+- **Behavior**: `cancel-all` trips a restart-proof kill-switch ledger (`fleet_kill_switch_state.json`, OS-locked): every bot halts new entries and acks on its next heartbeat (~5s; there is no Firestore command queue). The halt is **sticky until an explicit `clear`** — the 300s TTL only bounds re-execution of the action, not the halt. `flatten-all` requires an active cancel-all halt (else `409`) and typed confirmation; `clear` re-enables entries. Corrupt ledger state fails closed (halted).
+- **Staged contract:** cancel first, verify, then flatten — never flatten into a fleet that is still entering.
+
+### 7. 🆕 Zero-Config Provisioning (#592)
+- **Endpoint (VM)**: `POST /provision-bot` (`@require_api_key`)
+- **Behavior**: Persists the dashboard-supplied full `bot_params` + registry entry into the VM-local runtime dir (`TRADINGBOT_RUNTIME_DIR`, normally `/home/i030983/.bot_runtime`). `bot_manager` discovers runtime-provisioned bots on its next start — **no git-tracked config edit and no bot restart**. Dashboard-side: `POST /api/stock-picks/provision-bot` forwards the complete parameter set (template + StockPicker advice + score/track context).
 
 ---
 

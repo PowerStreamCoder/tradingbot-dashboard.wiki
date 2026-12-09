@@ -22,6 +22,9 @@ Powered by `services/pnl_statement_engine.py`, the reporting engine calculates p
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+> [!NOTE]
+> **Manual-trade & mark-provenance rules (Dec 2026):** P&L *statements* include all trades, but the performance scorecard and agent-efficiency statistics exclude manual dashboard entries/closures by default (`include_manual=true` overrides; see [[View-Performance-Scorecard]]). Option P&L is displayed with its mark provenance (`LIVE/STALE/MODEL/UNMARKED`) — treat `MODEL` marks as estimates in statements.
+
 ### Supported Timeframes:
 - **`Intraday (Today)`**: Real-time snapshot from 09:30 EST to present.
 - **`Week-to-Date (WTD)`**: Monday market open through current session.

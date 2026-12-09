@@ -31,17 +31,14 @@ To prevent unauthorized public access, the dashboard requires an authentication 
        └──────────────────────────────────────────────┘
 ```
 
-### Access Code Algorithms
-There are two valid ways to authenticate:
-1. **Daily Rolling Access Code (Default)**:
-   - Computed dynamically using the current calendar date in UTC/US Eastern.
-   - Format: `ddmmyy`
-   - *Example*: For November 19, 2026, the access code is `191126`.
-2. **Master Access Secret (Override)**:
-   - Configured in GCP Secret Manager as `DASHBOARD_ACCESS_SECRET`.
-   - Used for automated testing, API clients, and permanent operator workstations.
+### Access Code Algorithm — TOTP (fail-closed in production)
+Production login is a **Google Authenticator TOTP** (RFC 6238, 6 digits, 30-second step, ±30s drift tolerance), derived server-side from `DASHBOARD_ACCESS_SECRET` in GCP Secret Manager (`tradingbot-dashboard/access_code.py`):
 
-Once authenticated, a secure HTTP cookie (`session_id`) is stored in your browser session for 24 hours.
+1. Open Google Authenticator → the **TradingDashboard** entry → type the current 6-digit code.
+2. **Fail-closed:** in production (Cloud Run `K_SERVICE` present) a missing secret makes every code invalid — there is **no** public date fallback. The legacy `ddmmyy` date code works only in unconfigured local dev/test.
+3. API/automation clients instead send the `X-API-Key` header (`BOT_CONTROL_API_KEY`) — except sentinel Tier-2 decisions, which deliberately require a browser session.
+
+Once authenticated, a secure `dashboard_session` cookie (HttpOnly, 24h) is stored in your browser; sessions are also recorded in Firestore `dashboard_sessions`.
 
 ---
 
@@ -71,8 +68,10 @@ Every view across the dashboard features a unified, real-time status header:
 |:---|:---|:---|
 | **Fleet Overview** | `/` or `/dashboard` | High-level portfolio summary, multi-bot grid, aggregate unrealized/realized P&L, fleet capital utilization. |
 | **Bot Focus** | `/bot-focus` or `/bot/{id}` | Deep-dive telemetry for a single symbol (e.g. `NVDA`, `IWM`). Live candlestick chart with SMA overlays, bucket allocations, option overlays, and log console. |
-| **Performance** | `/performance` | Institutional performance scorecard: Sharpe, Sortino, Calmar, SEC Rule 605/606 execution benchmarking, slippage, and Fama-French beta. |
-| **Governance** | `/governance-review` | Audit trail of closed-loop adaptive changes (`applied_changes`), exit diff proposals, and verification of ±35% parameter drift limits. |
+| **Performance** | `/performance` | Institutional performance scorecard: Sharpe, Sortino, Calmar, SEC Rule 605/606 execution benchmarking, slippage, and Fama-French beta. Manual entries excluded unless `include_manual=true`. |
+| **Agent Efficiency** | `/agent-efficiency` | 🆕 Per-agent scorecards: counterfactual attribution of adaptive nudges, opportunity quality (incl. `rvol_too_low` attribution), ML exit-arbitration metrics, safety alerts. |
+| **Audit Review** | `/audit-review` | 🆕 Trade Log Auditor runs/findings (25 checks) with operator decisions. |
+| **Governance** | `/governance-review` | Audit trail of closed-loop adaptive changes (`applied_changes`/`adaptive_action_log` with provenance), exit diff proposals, derived exit policy (read-only), and verification of ±35% parameter drift limits. |
 | **Learning** | `/learning-review` | Review queue for nightly machine learning candidates, regime transition matrices, and trade cluster findings. |
 | **StockPicker** | `/stockpicker` | Daily top-5 multi-symbol scanner with macro sentiment (Finnhub, NewsAPI, AlphaVantage) and single-click bot provisioning. |
 | **P&L Reporting** | `/pnl-reporting` | Historical statements, trade logs, fee and commission accounting, and IBKR broker reconciliation reports. |
@@ -84,7 +83,8 @@ Every view across the dashboard features a unified, real-time status header:
 1. **Check Environment First**: Always inspect the top-left badge. Never perform actions on `LIVE` mode without explicit operational sign-off.
 2. **Observe Firestore Heartbeat**: If any bot tile shows `UNKNOWN` or latency turns red, the bot's background process may have hung or lost its Firestore connection. See [[Incident-Diagnostics-and-FAQ]].
 3. **Market Hours Safeguard**: Do not attempt to close or open manual positions when the Market Status indicator reads `CLOSED` or `POST-MARKET`. The API will reject requests with `409 Conflict` (Issue #98).
-4. **Emergency Stop**: If an uncontrolled runaway order loop or unexpected broker disconnect occurs, proceed immediately to [[Emergency-Procedures]].
+4. **Fleet brakes are automatic**: at −5% fleet daily loss the restart-proof brake halts new entries for the ET day; the $180k gross cap and the fleet cancel-all switch bound exposure even if a single bot misbehaves. See [[Market-Hours-and-Safeguards]].
+5. **Emergency Stop**: If an uncontrolled runaway order loop or unexpected broker disconnect occurs, proceed immediately to [[Emergency-Procedures]] (fleet cancel-all first, then per-symbol flatten).
 
 ---
 *Next: Review the daily operational checklist in [[Daily-Checklist-and-Runbook]].*

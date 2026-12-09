@@ -68,7 +68,25 @@ The API requires explicit **`(bucket_group, bucket_id)`** scoping:
 }
 ```
 
-If `bucket_group` or `bucket_id` is missing or mismatched against live Firestore records, the endpoint rejects the request with `422 Unprocessable Entity`.
+If `bucket_group` or `bucket_id` is missing, the endpoint rejects the request with `400` ("Missing required fields"); a mismatched scope is rejected downstream when the bot cannot resolve the `(bucket_group, bucket_id)` pair — the scoped pair is passed through raw (downward display ids 6–10 normalize to 1–5 engine-side) with no fixed bucket-id range assumption (#65/#282).
+
+---
+
+## 🚦 Fleet-Wide Risk Brakes (#493) — automatic, restart-proof
+
+These live in the engine (not the dashboard) and apply even if an operator is watching a single bot:
+
+| Brake | Trigger | Behaviour |
+|:---|:---|:---|
+| **Daily-loss brake** | Fleet loss ≥ **5%** (`daily_loss_limit_pct`, default) from the ET-day baseline, per account | New entries halted for the rest of the ET day. State persisted in shared `daily_loss_state.json` (OS-locked): survives restarts, corrupt state fails closed (halted, file preserved). Liquidation on trip is opt-in (`daily_loss_liquidate=False` default) and claimed once per symbol. |
+| **Hard gross-exposure cap** | Would exceed **$180,000** fleet gross (further tightened by NetLiquidation ×1.0 and `TRADINGBOT_FLEET_GROSS_CAP_USD`; env can only tighten) | Entry reservations refused atomically (30s TTL reservations; live positions never expire from the ledger). Corrupt ledger fails closed. |
+| **Fleet cancel-all** | Operator action (typed confirmation) | Sticky halt of all entries until explicit `clear`; see [[Bot-Control-Protocol]] §6. |
+| **Friday/weekend guard** | Last session before a closure (Fri 15:30 ET cutoff; early-close 12:30 ET) | Carry overnight only with profit cushion ≥ **1.5R**; ≤0 flattens all. An open short call defers the exit — stock is never dumped under a written call. |
+| **Overnight-hold gate (#607)** | Every session, at the `hold` cascade branch | Carry only if the symbol's median absolute overnight gap (≤10 sessions, min 5) ≤ **0.75 × effective stop width**, quote ≤120s old on a realtime feed — otherwise exit. Also blocks new entries in the last 60 minutes. |
+| **Re-entry suppression** | After defensive exits (`_shield`, break-even, time-decay, stops) | 4-bar (20 min) cooldown before re-entry, early-cleared 0.2×ATR past the exit peak. |
+
+> [!NOTE]
+> The profiles' `orchestrator.max_portfolio_drawdown_pct = 3.5%` and `max_portfolio_gross_exposure_usd = 180000` feed the separate portfolio risk *arbiter*, which is **default-off** (`enable_portfolio_risk_arbitration=False`). Do not confuse the 3.5% arbiter setting with the always-on 5% daily-loss brake above.
 
 ---
 
