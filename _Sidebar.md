@@ -2,7 +2,7 @@
 
 ### 🚀 Getting Started
 - [[Home]]
-- [[Trading-Engine-Whats-New|🆕 Engine Changes Dec 2026]]
+- [🆕 Engine Changes Dec 2026](Trading-Engine-Whats-New)
 - [[Ecosystem-Map]]
 - [[Operator-Quickstart]]
 - [[Daily-Checklist-and-Runbook]]
@@ -21,7 +21,7 @@
 
 ### 🏗️ Architecture & Data
 - [[Architecture-Deep-Dive]]
-- [[Agents-in-the-Engine|🤖 Agents in the Engine]] 🆕
+- [🤖 Agents in the Engine](Agents-in-the-Engine) 🆕
 - [[Firestore-Data-Dictionary]]
 - [[REST-API-Reference]]
 
