@@ -16,7 +16,7 @@ flowchart TD
         ORC["🎯 AgentOrchestrator<br/>intent · lots · portfolio budget<br/>exit arbitration (Phase 4)"]
         ENT["🚪 AdaptiveEntryAgent<br/>opportunity quality thresholds"]
         PNL["🛡️ AdaptivePnLAgent<br/>in-flight risk · shields · scale-out"]
-        CC["🎛️ AdaptiveCoveredCallAgent<br/>legacy CC telemetry (posture is authoritative)"]
+        CC["🎛️ AdaptiveCoveredCallAgent<br/>live IV/ADX refinement of CC posture"]
         ML["🧠 MLExitArbitrator<br/>discretionary-branch arbitration"]
         OPP["🎯 OpportunityEngine + Allocator<br/>shadow candidates & verdicts"]
     end
@@ -58,7 +58,7 @@ flowchart TD
 | 🎯 **AgentOrchestrator** | `trading/agent_orchestrator.py` | Runtime, per bot | `StrategyIntent`, CC confirmation directive, `lot_multiple`, `min_position_shares`; portfolio entry-budget verdicts; Phase-4 acting-exit arbitration | Place orders; override critical exits (ML bypasses them) |
 | 🚪 **AdaptiveEntryAgent** | `trading/adaptive_entry_agent.py` | Runtime, per bar (opportunity path) | `DynamicOpportunityParams`: `min_confidence`, `rvol_floor`, `adx_soft_floor`, `breakout_atr_mult` (relaxed/base/strict bands) | Veto entries, size positions, touch risk caps, place orders |
 | 🛡️ **AdaptivePnLAgent** | `trading/adaptive_pnl_agent.py` | Runtime, per tick | Break-even lock (+1.0R default), scale-out (+1.5R), time-decay, peak-giveback shield, ORB/gap-fade shields, volume-profile anchors, loss-streak sizing dampening | Become an entry gate; bypass the cascade's protected branches |
-| 🎛️ **AdaptiveCoveredCallAgent** | `trading/adaptive_covered_call_agent.py` | Runtime, per bar | Legacy-compat `DynamicCoveredCallParams` + `pre_scan_option_yield` telemetry | Decide live CC posture — `covered_call_policy` (runtime-derived) is authoritative |
+| 🎛️ **AdaptiveCoveredCallAgent** | `trading/adaptive_covered_call_agent.py` | Runtime, per bar (live CC eligibility/sale path) | `DynamicCoveredCallParams` proposals (IV/IV-rank premium scaling, ADX/regime-detail cushion, confirmation) folded into `compute_runtime_call_posture` as bounded deltas; `pre_scan_option_yield` | Own eligibility/tenor/strike/delta — `covered_call_policy` posture stays sole owner and clamps every proposal |
 | 🧠 **MLExitArbitrator** | `trading/ml_exit_arbitrator.py` | Runtime, on exit verdicts | Weighted choice among *discretionary* fireable branches (`trailing_stop`, `profit_target`, `peak_giveback_shield`, `sma_slope`) | Suppress any exit; touch critical branches (`overnight_gap`, `emergency`, stops, `atr_stop`, `regime_flip`, `max_hold`, Friday/weekend, net-cost-basis) |
 | 🎯 **OpportunityEngine (+TrendMomentumGenerator)** | `trading/opportunity_engine.py` | Runtime, per bar | Shadow candidates (`trend_continuation`, `momentum_breakout`) with point-in-time features | Place **any** order (`live` refused → `shadow`) |
 | 🎯 **OpportunityAllocator** | `trading/opportunity_allocator.py` | Runtime, per candidate (shadow) | Allocation verdicts/reasons (daily cap, position cap, daily-loss/drawdown halts, VIX bands, correlation) | Execute; own anything but shadow sizing verdicts |
@@ -121,7 +121,7 @@ Plus the learned-write gate (step ≤ max(15%, configured 20%), config fingerpri
 | AgentOrchestrator | ✅ Live. Phase-4 exit arbitration in `parity` (legacy-cascade-identical) until a fresh approved ML model exists. |
 | AdaptiveEntryAgent | ✅ Live for the opportunity path; defaults inherit base thresholds (no invented values). Legacy live entries are **not** gated by it. |
 | AdaptivePnLAgent | ✅ Live; peak-giveback is a canonical cascade branch; volume-profile anchors + multi-day churn memory shipped (#266), churn memory default-off. |
-| AdaptiveCoveredCallAgent | 🟡 Legacy-compat telemetry only — runtime posture (`covered_call_policy`) decides; its params are stamped `legacy compat; runtime ignores`. |
+| AdaptiveCoveredCallAgent | ✅ Live (#645 Option B, re-authorized): called by `CoveredCallManager` on the live path; posture applies its premium/cushion/confirmation proposals as bounded deltas (`-0.15%…+0.20%` premium, `±0.2×ATR` cushion) under its safety clamps, and never lets it cut confirmation at high realized vol. Enabled on paper (fleet paper orders on a live data stream); clean-HEAD A/B evidence is required before any switch to the live profile. |
 | MLExitArbitrator | 🟡 Operationalizing (#646, Option A): bundled model is still a stub (`sample_count: 0`) → `parity` fallback, but every acted exit decision is now recorded point-in-time and telemetry publishes resolved policy + model status (`Parity (stub)`). First training attempt on a 2y backtest harvest (955 forward-labeled records) **failed the shipped gates** (holdout AUC 0.295 < 0.55, Brier 0.299 > 0.25) — no model written, gates not lowered; `ml_shadow` waits for a passing model trained on accumulating live records. Critical branches bypass by construction. |
 | OpportunityEngine/Allocator | 🟡 Shadow-only on 6 canaries; promotion gate **HOLD** (calibration Brier gate unmet). Internal paper-label path default-off. |
 | AdaptiveFeedbackEngine | ✅ Live (#582 rebuild): provenance, CF attribution, dedup, governance alerts. |
