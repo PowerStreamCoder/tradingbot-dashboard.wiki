@@ -88,7 +88,7 @@ flowchart TD
 | 🟡 NEUTRAL / RANGE | `NEUTRAL_RANGE_HARVEST` | Primary covered-call income window |
 | 🔴 BEAR · VIX ≥ 25 · event freeze | `VOLATILITY_DEFENSIVE` | Defensive; risk multiplier ≤ 0.5 or 0 |
 
-Regime determines *posture*; `cc_mode` determines the *objective* (INCOME 7–14d tenor vs TOTAL_RETURN) — see [[Home]] fleet table. An option-enabled bot that cannot afford 100× price falls back to `TREND_MOMENTUM_GROWTH` rather than forcing an oversized trade.
+Regime determines *posture*; `cc_mode` determines the *objective* (INCOME: retained net premium, no hold floor vs TOTAL_RETURN: risk-adjusted return, no fixed hold) — see [[Home]] fleet table. An option-enabled bot that cannot afford 100× price falls back to `TREND_MOMENTUM_GROWTH` rather than forcing an oversized trade.
 
 ## 📜 Communication Contracts
 

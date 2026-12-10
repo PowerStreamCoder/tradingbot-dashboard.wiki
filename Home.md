@@ -80,7 +80,7 @@ graph TD
 
 ## 🚀 Active Production Fleet Overview
 
-Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper profile** (paper execution on the live read-only quote feed). `cc_mode` sets the objective — 7–14 day holds apply **only** to `INCOME`:
+Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper profile** (paper execution on the live read-only quote feed). `cc_mode` sets the objective — neither mode has a fixed holding period (the former 7–14 day INCOME hold floor was retired in bots#502; measured INCOME median hold ~21–22h, core-capped at 144h):
 
 | Symbol | `cc_mode` | Covered calls | Opportunity shadow |
 |:---|:---|:---|:---|
