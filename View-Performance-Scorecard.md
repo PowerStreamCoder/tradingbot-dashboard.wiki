@@ -42,6 +42,9 @@ flowchart LR
     class P2,P3 cloud
     class P4 store
 ```
+> [!WARNING]
+> **Illustrative example only — not a measured grade.** The "A− · 88/100 · 142 trades" flowchart above and the per-symbol table below are worked examples showing layout and grade bands; they carry no provenance (no run, window, or data source) and must not be cited as measured performance. The live engine suppresses letter grades below its small-sample guards (≥10 trades / ≥10 days engine-wide, ≥5 trades per bot — `services/performance_engine.py`) and reports unmeasured metrics as `UNMEASURED`, never as scores.
+
 > All four pillars carry **equal 25% weight**; a pillar that can't be measured is excluded and weights renormalize — never scored as zero.
 
 ### The Four Pillars of Evaluation
