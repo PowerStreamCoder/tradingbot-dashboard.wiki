@@ -76,7 +76,7 @@ Every view across the dashboard features a unified, real-time status header:
 1. **Check Environment First**: Always inspect the top-left badge. Never perform actions on `LIVE` mode without explicit operational sign-off.
 2. **Observe Firestore Heartbeat**: If any bot tile shows `UNKNOWN` or latency turns red, the bot's background process may have hung or lost its Firestore connection. See [[Incident-Diagnostics-and-FAQ]].
 3. **Market Hours Safeguard**: Do not attempt to close or open manual positions when the Market Status indicator reads `CLOSED` or `POST-MARKET`. The API will reject requests with `409 Conflict` (Issue #98).
-4. **Fleet brakes are automatic**: at −5% fleet daily loss the restart-proof brake halts new entries for the ET day; the $180k gross cap and the fleet cancel-all switch bound exposure even if a single bot misbehaves. See [[Market-Hours-and-Safeguards]].
+4. **Fleet brakes are automatic**: at −5% fleet daily loss the restart-proof brake halts new entries for the ET day; the $250k gross cap and the fleet cancel-all switch bound exposure even if a single bot misbehaves. See [[Market-Hours-and-Safeguards]].
 5. **Emergency Stop**: If an uncontrolled runaway order loop or unexpected broker disconnect occurs, proceed immediately to [[Emergency-Procedures]] (fleet cancel-all first, then per-symbol flatten).
 
 ---

@@ -11,7 +11,7 @@
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
-    E["🚪 Entries<br/>MTF veto removed<br/>RVOL floor 0.60×<br/>Opportunity shadow"] --> X["🛡️ Exits & fleet risk<br/>11-level cascade<br/>−5% brake · $180k cap<br/>cancel-all"]
+    E["🚪 Entries<br/>MTF veto removed<br/>RVOL floor 0.60×<br/>Opportunity shadow"] --> X["🛡️ Exits & fleet risk<br/>11-level cascade<br/>−5% brake · $250k cap<br/>cancel-all"]
     X --> C["🎛️ Covered calls<br/>runtime-derived<br/>collars/PMCC paper-only"]
     C --> A["🧠 Adaptive + learning<br/>#582 provenance/CF<br/>rate-limited alerts"]
     A --> AU["🕵️ Auditor<br/>25 checks · ontology<br/>arrival-mid slippage"]
@@ -79,7 +79,7 @@ See [[View-Bot-Focus]] (opportunity panel) and [[View-Agent-Efficiency]] (labels
   separate, default-off portfolio risk arbiter.)
 - **Hard fleet gross-exposure cap (always-on, entry-only):** core default **$180,000**,
   further tightened by NetLiquidation and by `TRADINGBOT_FLEET_GROSS_CAP_USD` (env can
-  only tighten). Profiles also carry `orchestrator.max_portfolio_gross_exposure_usd = 180000`
+  only tighten). Profiles also carry `orchestrator.max_portfolio_gross_exposure_usd = 250000`
   for the opt-in arbiter.
 - **Fleet cancel-all kill switch** (#493) — dashboard endpoints
   `POST /api/bot-control/fleet/cancel-all|flatten-all|clear`, `GET .../fleet/status`.

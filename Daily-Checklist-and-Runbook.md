@@ -26,7 +26,7 @@ Off-hours the healthy state is manager `active` with **0** bots (trading window 
 | Check | Target State | Dashboard Verification / Action |
 |:---|:---|:---|
 | **Overnight Candidates** | `Reviewed` | Open `/learning-review`, `/governance-review`, and `/audit-review`. Accept/reject pending items; resolved audit findings no longer flood the learning queue. |
-| **Fleet risk state** | Brakes armed | Daily-loss brake rests at 0% with a fresh ET-day baseline; gross exposure under the $180k cap. |
+| **Fleet risk state** | Brakes armed | Daily-loss brake rests at 0% with a fresh ET-day baseline; gross exposure under the $250k cap. |
 | **Macro Events** | `Noted` | Check economic calendar for FOMC, CPI, NFP releases that may trigger extreme volatility pauses. |
 
 ### Interpreting Bot Status Tiles

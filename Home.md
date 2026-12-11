@@ -9,7 +9,7 @@ Welcome to the **TradingBot Dashboard Wiki** (updated **9 Dec 2026** — see [[T
 The **TradingBot Dashboard** is an institutional-grade, real-time monitoring, governance review, execution performance benchmarking, and bot control web application for the Interactive Brokers (IBKR) algorithmic trading ecosystem, deployed serverless on **Google Cloud Run**.
 
 > [!IMPORTANT]
-> **Headline engine changes since November:** the MTF entry veto is **removed** (live gates are now Regime + a 0.60× RVOL floor); the Opportunity → Exposure engine runs **shadow-only** on six canaries; exits use an **11-level cascade** with fleet-wide daily-loss (5%) and $180k gross-exposure brakes and a fleet cancel-all kill switch; a pre-market **thesis sentinel** re-scores open positions; dashboard auth is **TOTP and fail-closed in production**; paper trading now uses the **live read-only quote feed (:4001)**.
+> **Headline engine changes since November:** the MTF entry veto is **removed** (live gates are now Regime + a 0.60× RVOL floor); the Opportunity → Exposure engine runs **shadow-only** on six canaries; exits use an **11-level cascade** with fleet-wide daily-loss (5%) and $250k gross-exposure brakes and a fleet cancel-all kill switch; a pre-market **thesis sentinel** re-scores open positions; dashboard auth is **TOTP and fail-closed in production**; paper trading now uses the **live read-only quote feed (:4001)**.
 
 ---
 
@@ -98,7 +98,7 @@ Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper prof
 Each symbol operates with:
 - **11-Level Exit Cascade**: `overnight_gap → emergency → stop_loss → atr_stop → peak_giveback_shield → trailing_stop → regime_flip → sma_slope → profit_target → max_hold → hold`, plus the Friday/weekend guard (carry only with ≥1.5R cushion) and the nightly overnight-hold gate (median gap ≤ 0.75× stop width, #607).
 - **Runtime-derived covered calls** (assignment-tolerant, hold-to-expiry default, no operator CC knobs) and bounded, default-off collars/PMCC (paper-only).
-- **Fleet risk brakes**: restart-proof daily-loss halt at **−5%**, hard **$180k** fleet gross-exposure cap, fleet cancel-all kill switch.
+- **Fleet risk brakes**: restart-proof daily-loss halt at **−5%**, hard **$250k** fleet gross-exposure cap, fleet cancel-all kill switch.
 - **Closed-loop feedback** bounded within strict safety limits ($\pm35\%$), now with provenance/CF measurement on [[View-Agent-Efficiency]].
 
 ---

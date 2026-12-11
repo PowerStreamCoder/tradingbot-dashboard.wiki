@@ -91,7 +91,7 @@ These live in the engine (not the dashboard) and apply even if an operator is wa
 | **Re-entry suppression** | After defensive exits (`_shield`, break-even, time-decay, stops) | 4-bar (20 min) cooldown before re-entry, early-cleared 0.2×ATR past the exit peak. |
 
 > [!NOTE]
-> The profiles' `orchestrator.max_portfolio_drawdown_pct = 3.5%` and `max_portfolio_gross_exposure_usd = 180000` feed the separate portfolio risk *arbiter*, which the code defaults to off (`enable_portfolio_risk_arbitration=False` in `config.py`) but **every production per-bot config enables** (`true`, validator-mandated) at the profile values above. Do not confuse the 3.5% arbiter drawdown setting with the always-on 5% daily-loss brake.
+> The profiles' `orchestrator.max_portfolio_drawdown_pct = 3.5%` and `max_portfolio_gross_exposure_usd = 250000` feed the separate portfolio risk *arbiter*, which the code defaults to off (`enable_portfolio_risk_arbitration=False` in `config.py`) but **every production per-bot config enables** (`true`, validator-mandated) at the profile values above. Do not confuse the 3.5% arbiter drawdown setting with the always-on 5% daily-loss brake.
 
 ---
 
