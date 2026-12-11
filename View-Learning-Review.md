@@ -51,9 +51,9 @@ flowchart TD
 ```
 
 - **`decision` ∈** `approved | modified | rejected | archived | expired | pending_review | keep_as_is | backtest_buffer | fix_telemetry` (lowercase, machine enums — the old uppercase `ACCEPT/REJECT` example was wrong).
-- `approved` **records the decision only** (status/notes/timestamps) — the dashboard endpoint emits no ledger record itself (its approved branch is a pass-through). Applied-changes emission and override application happen on the **bots side**: `LearningEngine.approve_finding()` → `applied_changes` → `_apply_approved_learning_changes()`. It never edits `bots.json` (learned writes land in VM-local `.adaptive.json` overrides — see [[View-Governance-Review]]).
+- `approved` records the decision **and emits one `applied_changes` ledger record per `config_changes` field** (dashboard `_emit_learning_approval_ledger`). At its next governance refresh the bot applies learning-owned fields (`_apply_approved_learning_changes()`) under the live PF gate and marks foreign-owned fields `escalated`. Approving a candidate with empty `config_changes` emits nothing (decision recorded only). It never edits `bots.json` directly (applied values persist via the bot's runtime-override path — see [[View-Governance-Review]]). Decisions and reads require a browser session.
 - `rejected` settles the row (preserved across regenerations). There is no separate "negative memory pool" — suppression is the settled status plus dedup keys.
-- Audit-origin rows mirror here automatically: deciding in `/audit-review` stamps `audit_status`/`suppressed_by_audit` on the twin learning row.
+- Audit-origin rows mirror here automatically: deciding in `/audit-review` stamps `audit_status`/`suppressed_by_audit` on the twin learning row; auditor-side closures (aged-out etc.) mirror from the auditor itself, and reads join live `audit_findings` status by dedup key.
 - `keep_as_is` / `backtest_buffer` / `fix_telemetry` are exit-surface review outcomes (the observation is understood; the fix is elsewhere or later) — the bots-side settled set **does** include all three, so their review state is preserved across regenerations like any other settled status.
 
 ---
