@@ -77,7 +77,7 @@ flowchart TD
 ```
 
 ### Intraday Key Checks:
-- **Covered Call Posture & Expiration**: CC eligibility/strike are runtime-derived per regime×mode (INCOME 14d tenor, TOTAL_RETURN 7d; offsets clamped 1–8%) — there are no operator delta/roll knobs to check. Default posture is hold-to-expiry; verify premium and mark confidence (`LIVE` vs `STALE`/`MODEL`) on the tile instead of chasing deltas. Collars/PMCC are default-off and paper-only.
+- **Covered Call Posture & Expiration**: CC eligibility/strike are runtime-derived per regime×mode (**1-DTE tenor fleet-wide since 2026-12-12**; offsets clamped 0.1–8%) — there are no operator delta/roll knobs to check. Default posture is hold-to-expiry/assignment: ordinary stock exits defer to call expiry (no buy-to-close), so expect positions carrying an open call to sit until expiry (≤ ~1 trading day) unless a risk stop or a negative combined-profit check fires; verify premium and mark confidence (`LIVE` vs `STALE`/`MODEL`) on the tile instead of chasing deltas. Collars/PMCC are default-off and paper-only.
 - **Adaptive Parameter Drift**: On `/governance-review`, check that closed-loop adjustments remain well within the $\pm35\%$ safety threshold. If an agent is aggressively tightening stops due to localized noise, review the adaptive log.
 - **API Latency & Firestore Quotas**: Ensure header latency pill stays green (<2s).
 

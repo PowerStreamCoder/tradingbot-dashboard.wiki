@@ -97,7 +97,7 @@ Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper prof
 
 Each symbol operates with:
 - **11-Level Exit Cascade**: `overnight_gap → emergency → stop_loss → atr_stop → peak_giveback_shield → trailing_stop → regime_flip → sma_slope → profit_target → max_hold → hold`, plus the Friday/weekend guard (carry only with ≥1.5R cushion) and the nightly overnight-hold gate (median gap ≤ 0.75× stop width, #607).
-- **Runtime-derived covered calls** (assignment-tolerant, hold-to-expiry default, no operator CC knobs) and bounded, default-off collars/PMCC (paper-only).
+- **Runtime-derived covered calls** (assignment-tolerant; **1-DTE tenor fleet-wide since 2026-12-12 — ordinary stock exits defer to call expiry, ITM expiry assigns at the strike, no buy-to-close except risk exits / negative combined-profit check**; no operator CC knobs) and bounded, default-off collars/PMCC (paper-only).
 - **Fleet risk brakes**: restart-proof daily-loss halt at **−5%**, hard **$250k** fleet gross-exposure cap, fleet cancel-all kill switch.
 - **Closed-loop feedback** bounded within strict safety limits ($\pm35\%$), now with provenance/CF measurement on [[View-Agent-Efficiency]].
 

@@ -122,9 +122,17 @@ See [[View-Bot-Focus]] (opportunity panel) and [[View-Agent-Efficiency]] (labels
   source is not presented as a firm P&L).
 - Orphan-short exit/retry double-sell and BOT/SLD side-normalization bugs in exit
   recovery are fixed (#600, #635).
-- Modes: `INCOME` = stock hold **capped at 144h (6 days)** under a 7–14d written-option tenor (IWM, QQQ) — the old 7–14d hold *floor* is retired;
+- Modes: `INCOME` = stock hold **capped at 144h (6 days)** (IWM, QQQ) — the old 7–14d hold *floor* is retired;
   `TOTAL_RETURN` = no fixed hold, winners run (NVDA, MSFT, CAT, AFRM, INSW).
   Regime determines *posture*; `cc_mode` determines the *objective*.
+- **Update 12 Dec 2026 — 1-DTE/no-BTC tenor policy (fleet-wide, both modes):**
+  every covered call is now written at **1 DTE** (superseding the former
+  INCOME 14d / TOTAL_RETURN 7d tenors and the IV-surface 7–45d tenor overrides;
+  surface *sampling* unchanged), with 1-DTE-rescaled offsets/premium floors/delta
+  bands. Ordinary stock exits **defer to call expiry** instead of buying the call
+  back — ITM expiry assigns at the strike, OTM expires worthless — while risk
+  branches (emergency/stops/net-cost-basis/overnight gap) and a negative combined
+  (stock + option) profit check are never deferred and still BTC + sell immediately.
 
 ## 4. Adaptive feedback, learning, notifications (#582, #612, #615, #628)
 

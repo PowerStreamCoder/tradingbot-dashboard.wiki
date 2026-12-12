@@ -70,10 +70,10 @@ Below/right of it, per-bot **Last 25 trades** shows SEQ · MODE · SYMBOL · ENT
 
 CC eligibility is decided **at runtime** from live indicators and position quality (D7 #503) — there is no regime allow-list and no operator delta/roll knobs (the whole legacy CC knob family is rejected as stale config). What the tile shows now:
 
-- **Active Contract**: strike/expiration chosen by the regime×mode posture matrix — base tenor INCOME 14d / TOTAL_RETURN 7d, subject to bounded volatility-surface refinement (default band 7–21d; TOTAL_RETURN surface ≤45d, INCOME capped 14d); offsets clamped 1–8%, premium 0.20–1.50%.
+- **Active Contract**: strike/expiration chosen by the regime×mode posture matrix — **1-DTE tenor fleet-wide since 2026-12-12** (IV-surface tenor recommendations are overridden by the 1-DTE clamp; surface sampling unchanged); offsets clamped 0.1–8%, premium 0.05–1.50%.
 - **Mark provenance → P&L confidence**: every option mark carries a basis (`BROKER_MID`, `STALE_BROKER_MID`, `BLACK_SCHOLES`, `INTRINSIC_FALLBACK`, `UNAVAILABLE`); the tile renders confidence `LIVE | STALE | MODEL | UNMARKED` (stale after 300s). A `MODEL`/`UNMARKED` P&L is an estimate — do not flatten on it without checking the chain.
 - **Premium Captured / Mark-to-Market P&L**: as before, but read through the confidence above.
-- **Posture**: default is hold-to-expiry with no defensive roll (roll seam is dormant `NO_ROLL`); protective collars (#532) and PMCC spreads (#534) are default-off and **paper-only**. The `VOLATILITY_LOCKOUT` sentinel action blocks *new* calls when active.
+- **Posture**: default is hold-to-expiry/assignment with **no buy-to-close on ordinary stock exits — exits defer to call expiry** (risk exits / negative combined profit still BTC + sell) and no defensive roll (roll seam is dormant `NO_ROLL`); protective collars (#532) and PMCC spreads (#534) are default-off and **paper-only**. The `VOLATILITY_LOCKOUT` sentinel action blocks *new* calls when active.
 - **Suitability is always on**: calls are skipped on extreme ATR%, thin IV/HV, etc. — a missing call is usually the screen working, not a bug.
 
 ---
