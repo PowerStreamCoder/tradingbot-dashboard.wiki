@@ -49,7 +49,7 @@ These roll into the [[View-Agent-Efficiency]] DEGRADED status. Legacy/open actio
 
 ## 📜 Closed-Loop Applied Changes Ledger
 
-Sourced from `applied_changes` (dashboard view) + `adaptive_action_log` (canonical). Each record carries the **structured operator-feedback contract** (`schema_version 1.0`): before/after/delta, direction, score + sample size, CF coverage/confidence, top contributing outcomes, verdict (`helped`/`hurt`), a `why` block (`code`, `attribution_basis`, `dominant_driver`), and rollback state (`pending_verification → verified|reverted`).
+Sourced from `applied_changes` (dashboard view) + `adaptive_action_log` (canonical), covering `decoder` (Exit Decoder L1), `adaptive` (Adaptive Engine L0), `learning` (Learning Engine L2), `operator` (Manual), and `design` (`Design (Git)` — idempotent startup records bridged from `tradingbot-bots/config/tuning_ledger.json` per `bots#261` / `dashboard#237`). Each runtime record carries the **structured operator-feedback contract** (`schema_version 1.0`): before/after/delta, direction, score + sample size, CF coverage/confidence, top contributing outcomes, verdict (`helped`/`hurt`), a `why` block (`code`, `attribution_basis`, `dominant_driver`), and rollback state (`pending_verification → verified|reverted`).
 
 | 🕒 Timestamp | Symbol | Parameter | Old | New | Drift % | Agent | Reason |
 |:--|:--|:--|--:|--:|--:|:--|:--|
