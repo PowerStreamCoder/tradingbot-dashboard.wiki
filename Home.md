@@ -48,7 +48,7 @@ The dashboard serves as the central observability and control plane connecting t
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 graph TD
     subgraph Config["Configuration & Vault"]
-        T_CONFIG["tradingbot-config<br/>(Registries, Profiles, Calendars)"]
+        T_CONFIG["tradingbot-bots/config<br/>(Registries, Profiles, Calendars)"]
         T_SECRETS["GCP Secret Manager<br/>(API Keys, Passwords)"]
     end
 
@@ -80,7 +80,7 @@ graph TD
 
 ## 🚀 Active Production Fleet Overview
 
-Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper profile** (paper execution on the live read-only quote feed). `cc_mode` sets the objective — neither mode has a fixed holding period (the former 7–14 day INCOME hold floor was retired in bots#502; measured INCOME median hold ~21–22h, core-capped at 144h):
+Eight bots are enabled in `tradingbot-bots/config/bots.json` (canonical in-repo registry since #594; the former `tradingbot-config` repo is deleted) — seven SMA-crossover bots plus the `spy_swing` daily-swing **shadow** bot — all on the **paper profile** (paper execution on the live read-only quote feed). `cc_mode` sets the objective — neither mode has a fixed holding period (the former 7–14 day INCOME hold floor was retired in bots#502; measured INCOME median hold ~21–22h, core-capped at 144h):
 
 | Symbol | `cc_mode` | Covered calls | Opportunity shadow |
 |:---|:---|:---|:---|
@@ -91,9 +91,10 @@ Seven bots are enabled in `tradingbot-config/bots.json`, all on the **paper prof
 | **QQQ** | INCOME | On | **Off** |
 | **AFRM** | TOTAL_RETURN | Off | Shadow (Phase 2b) |
 | **INSW** | TOTAL_RETURN (`strategy_track`: GROWTH) | Off | Shadow (Phase 2b) |
+| **SPY** (`spy_swing`) | daily Donchian/SMA200 plugin (#730 Phase C) | Off | **Shadow only** — records signals, places no orders (canary flip gated on evidence) |
 
 > [!NOTE]
-> Canonical registry is `tradingbot-config/bots.json` (7 bots). The dashboard's bundled mirror `config/bots.json` still lists 6 (no INSW) — load order prefers the sibling config repo, then the mirror, then Firestore-provisioned entries, so the fleet renders correctly, but mirror drift is worth knowing when debugging a missing tile locally.
+> Canonical registry is `tradingbot-bots/config/bots.json` (8 bots incl. SPY shadow). Dashboard load order: sibling `tradingbot-bots/config/bots.json` → bundled mirror `config/bots.json` (currently identical, 8 bots) → Firestore-provisioned entries.
 
 Each symbol operates with:
 - **11-Level Exit Cascade**: `overnight_gap → emergency → stop_loss → atr_stop → peak_giveback_shield → trailing_stop → regime_flip → sma_slope → profit_target → max_hold → hold`, plus the Friday/weekend guard (carry only with ≥1.5R cushion) and the nightly overnight-hold gate (median gap ≤ 0.75× stop width, #607).

@@ -83,7 +83,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8080
 
 1. Open your browser to: **`http://localhost:8080`**
 2. Enter the current **TOTP code** from your authenticator app (derived from `DASHBOARD_ACCESS_SECRET`). With no secret set, the legacy `ddmmyy` date code is accepted in dev only.
-3. You will enter the live or mock dashboard. (Known mirror drift: the bundled `config/bots.json` lists 6 bots vs 7 in the canonical config repo — load order prefers the sibling repo, so this only matters in isolated checkouts.)
+3. You will enter the live or mock dashboard. (Load order: sibling `tradingbot-bots/config/bots.json` first, then the bundled mirror `config/bots.json` — both currently list the same 8 bots.)
 
 ---
 

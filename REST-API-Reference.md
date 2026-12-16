@@ -31,7 +31,7 @@ Google Authenticator **TOTP** login (6-digit, 30s step, ±1 step tolerance), con
 | `GET /api/metrics` | Service metrics. |
 | `GET /api/bot-overview` | Fleet aggregates, positions, covered-call overlay, per-bot capital. |
 | `GET /api/bot-status/{symbol}` | Heartbeat + strategy state for one bot (incl. `thesis_advisory` when pending). |
-| `GET /api/bot-configs` | Public registry view (canonical `tradingbot-config/bots.json`, mirror fallback, Firestore-provisioned merge). |
+| `GET /api/bot-configs` | Public registry view (canonical `tradingbot-bots/config/bots.json`, bundled mirror fallback, Firestore-provisioned merge). |
 | `GET /api/bot-params/{symbol}`, `GET /api/bot-params` | Resolved per-bot parameters incl. runtime adaptive overlays + effective thresholds. |
 | `GET /api/historical-bars/{symbol}` | OHLCV + SMA (5/20/200), **1-hour** bars. Param `bars` (default 50, max 250; frontend uses `?bars=200`). |
 | `GET /api/logs` | Firestore log stream. `botId`, `limit`, `level`. |
