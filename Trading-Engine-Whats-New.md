@@ -1,10 +1,20 @@
-# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026)
+# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 20 Dec 2026)
 
 > [!IMPORTANT]
 > This page is the delta between the wiki as originally written (19–30 Nov 2026) and the
 > trading engine as of **9 Dec 2026**. Every claim below was verified in code/config, not
 > just in commit messages. The per-topic pages linked at the bottom describe the new
 > behaviour in operator terms.
+
+---
+
+## 0. Update — 20 Dec 2026 (bots#814/#815, dashboard#242/#243, tools#268/#269, services#100)
+
+- **🚪 Macro anticipation now tightens entries (bots#814):** ahead of scheduled data prints (FOMC/CPI/NFP/**PPI** — PPI joined the high-impact list), the Adaptive Entry Agent is forced into its **strict band** once the 48h anticipation ramp passes 0.5. The strict band also gained fleet-wide defaults (confidence 0.55 · RVOL floor 0.8 · ADX soft floor 20 · breakout 0.4×ATR; operator-set, calibration tracked — expect fewer marginal opportunity candidates into prints). Quarterly OPEX is anticipation-only and never freezes entries, and single-name bots now get a real SPY benchmark trend instead of a blanket NEUTRAL. The provider's unused risk-multiplier output was deleted — the allocator still solely owns sizing.
+- **🛡️ Phantom trades can no longer be booked (bots#815):** after the 18 Dec IWM incident (100 sh booked at the signal price against a flat pool, no order submitted), the exit logger refuses to write a trade when no order/fill identity exists, caps P&L to the quantity that actually filled, and re-syncs sibling buckets after a capped exit. A genuinely external close whose fill can't be recovered now surfaces via the auditor instead of a fabricated round trip.
+- **🎯 StockPicker sees the regime (dashboard#242/#243):** picks are conditioned on SPY's 50/200-day trend (bear markets demand explosiveness ≥8.5 and penalize non-defensive names; bull markets tilt confirmed uptrends), and a new **regime-discovery track** can surface candidates with no news catalyst at all (`candidate_source="regime_discovery"`). See [[View-StockPicker]].
+- **🕵️ Auditor exit 5 (tools#269 + services#100):** a completed audit *with* critical/high findings now exits 5 — a successful job — instead of 1, so `trade-log-auditor.service` no longer shows failed and double-pages on findings nights. Exit 1 now means the audit itself crashed.
+- **🧪 Shadow replays measure live again (tools#268):** same-session shadow replay re-anchors the restored daily-loss baseline, preserves the restored ATR, and takes `--opportunity-paper-entries` so live opportunity entries replay instead of dying as harness artifacts.
 
 ---
 

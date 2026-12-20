@@ -15,8 +15,8 @@ The StockPicker pipeline evaluates hundreds of liquid equities to surface the **
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart TD
     H["1️⃣ Hydrate<br/>bots · history · IC weights"] --> N["2️⃣ Fetch news (last 24h)<br/>NewsAPI · Finnhub · Alpha Vantage"]
-    N --> R["3️⃣ Rank explosiveness<br/>Gemini/heuristic · threshold ≥ 7.5"]
-    R --> G["4️⃣ Growth track<br/>fundamentals (SEC EDGAR fallback)"]
+    N --> R["3️⃣ Rank explosiveness<br/>Gemini/heuristic · threshold ≥ 7.5 (≥8.5 bear)"]
+    R --> G["4️⃣ Growth track<br/>SPY-regime-tilted fundamentals + regime discovery"]
     G --> I["5️⃣ Income screener (top 15)"]
     I --> P["6️⃣ Partition & promote<br/>fresh candidates → top-5 actionable"]
     classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
@@ -26,6 +26,17 @@ flowchart TD
     class R,G,I engine
     class P ok
 ```
+
+---
+
+## 🌐 Market Regime Conditioning & Discovery (🆕 20 Dec 2026, dashboard#242/#243)
+
+Every run now opens by classifying the broad market from **SPY vs its 50/200-day averages** (BULL / BEAR / NEUTRAL; hourly cache, fail-open NEUTRAL) and conditions Track 1 on it:
+
+- **BEAR market:** the news-explosiveness bar rises **7.5 → 8.5** — fewer, stronger catalysts qualify — and non-defensive names are penalized (composite ×0.85, ×0.765 if also in a downtrend; defensive ≈ low debt, current ratio ≥1.2, positive operating margin).
+- **BULL market:** confirmed uptrends (price > 50DMA > 200DMA) get a ×1.10 composite tilt.
+- **🆕 Regime-discovery track:** the run also scans the 36-ticker growth universe and can surface up to 5 **new candidates with no news story behind them** — BULL: relative-strength/growth leaders (uptrend, revenue YoY ≥15%, profitable); BEAR: defensive-quality growers; NEUTRAL: above-50MA growers. These are stamped `candidate_source="regime_discovery"` (ordinary picks: `"news"`) — so a pick with a regime thesis and no headline is expected behaviour, not a bug. Disable the track with env `STOCKPICKER_REGIME_DISCOVERY=0`.
+- Every pick records its regime context (`market_regime`, `regime_adjustment`, `trend_persistence`) in the archive snapshot, so forward returns can be attributed per regime. The tilt constants are operator priors — **no A/B validation yet**.
 
 ---
 

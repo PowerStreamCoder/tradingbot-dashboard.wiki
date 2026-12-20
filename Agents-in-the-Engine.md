@@ -70,7 +70,7 @@ flowchart TD
 
 | Provider | File | Supplies |
 |:---|:---|:---|
-| MacroSignalProvider | `trading/macro_signal_provider.py` | VIX regime, event freeze, macro stress, cross-market alignment |
+| MacroSignalProvider | `trading/macro_signal_provider.py` | VIX regime, event freeze, macro stress, benchmark trend (SPY leg now fetched for single-name bots too), 48h event-anticipation ramp, cross-market alignment. No sizing output — the former `risk_multiplier` was removed 20 Dec 2026 (bots#814); `OpportunityAllocator` solely owns sizing |
 | CrossMarketProvider | `trading/cross_market_provider.py` | Overseas-sibling lead-lag / session spillover context |
 | SecurityProfileProvider | `trading/security_profile_provider.py` | Symbol archetype (e.g. `HIGH_GROWTH_EQUITY`) |
 | PortfolioRiskCoordinator | `trading/portfolio_state_coordinator.py` | Cross-bot IPC portfolio budget state (used by the Orchestrator) |
@@ -86,7 +86,7 @@ flowchart TD
 |:---|:---|:---|
 | 🟢 BULL | `TREND_MOMENTUM_GROWTH` / `COVERED_CALL_INCOME` | Momentum capture; income overlay permitted |
 | 🟡 NEUTRAL / RANGE | `NEUTRAL_RANGE_HARVEST` | Primary covered-call income window |
-| 🔴 BEAR · VIX ≥ 25 · event freeze | `VOLATILITY_DEFENSIVE` | Defensive; risk multiplier ≤ 0.5 or 0 |
+| 🔴 BEAR · VIX ≥ 25 · event freeze | `VOLATILITY_DEFENSIVE` | Defensive posture (entry quality tightened via the strict band; sizing stays with the allocator) |
 
 Regime determines *posture*; `cc_mode` determines the *objective* (INCOME: retained net premium, no hold floor vs TOTAL_RETURN: risk-adjusted return, no fixed hold) — see [[Home]] fleet table. An option-enabled bot that cannot afford 100× price falls back to `TREND_MOMENTUM_GROWTH` rather than forcing an oversized trade.
 
@@ -119,7 +119,7 @@ Plus the learned-write gate (step ≤ max(15%, configured 20%), config fingerpri
 | Agent | Status today |
 |:---|:---|
 | AgentOrchestrator | ✅ Live. Phase-4 exit arbitration in `parity` (legacy-cascade-identical) until a fresh approved ML model exists. |
-| AdaptiveEntryAgent | ✅ Live for the opportunity path; defaults inherit base thresholds (no invented values). Legacy live entries are **not** gated by it. |
+| AdaptiveEntryAgent | ✅ Live for the opportunity path. Since 20 Dec 2026 (bots#814) the **strict band carries fleet-wide defaults** (min_confidence 0.55 · rvol_floor 0.8 · adx_soft_floor 20 · breakout_atr_mult 0.4; operator-set, no A/B yet) and is **forced ahead of data prints** when macro anticipation ≥0.5 (OPEX excluded); relaxed still inherits base. Legacy live entries are **not** gated by it. |
 | AdaptivePnLAgent | ✅ Live; peak-giveback is a canonical cascade branch; volume-profile anchors + multi-day churn memory shipped (#266), churn memory default-off. |
 | AdaptiveCoveredCallAgent | ✅ Live (#645 Option B, re-authorized): called by `CoveredCallManager` on the live path; posture applies its premium/cushion/confirmation proposals as bounded deltas (`-0.15%…+0.20%` premium, `±0.2×ATR` cushion) under its safety clamps, and never lets it cut confirmation at high realized vol. Enabled on paper (fleet paper orders on a live data stream); clean-HEAD A/B evidence is required before any switch to the live profile. |
 | MLExitArbitrator | 🟡 Operationalizing (#646, Option A): bundled model is still a stub (`sample_count: 0`) → `parity` fallback, but every acted exit decision is now recorded point-in-time and telemetry publishes resolved policy + model status (`Parity (stub)`). First training attempt on a 2y backtest harvest (955 forward-labeled records) **failed the shipped gates** (holdout AUC 0.295 < 0.55, Brier 0.299 > 0.25) — no model written, gates not lowered; `ml_shadow` waits for a passing model trained on accumulating live records. Critical branches bypass by construction. |
