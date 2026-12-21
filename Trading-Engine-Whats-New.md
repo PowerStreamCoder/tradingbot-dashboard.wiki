@@ -1,4 +1,4 @@
-# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 20 Dec 2026)
+# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 21 Dec 2026)
 
 > [!IMPORTANT]
 > This page is the delta between the wiki as originally written (19–30 Nov 2026) and the
@@ -7,6 +7,11 @@
 > behaviour in operator terms.
 
 ---
+
+## 0a. Update — 21 Dec 2026 (bots#818 Phases 1–2)
+
+- **🔌 Thin IBKR transport seam added (no strategy behavior change):** `trading/ibkr_adapter.py` introduces a split `MarketDataPort` (read-only) / `OrderExecutionPort` (never cached or blindly retried) adapter behind `bar_store.py`, `daily_swing_trader.py`, `pnl_sync.py`, `sma_hourly.py`, `sma_intraday_interrupt.py`, and `sma_crossover_trader.py`. Paper/live port safety rules, `readonly=True` enforcement on separate `:4001` quote feeds, `#629` fallback, and lock-free watchdog `disconnect()` are preserved verbatim.
+- **Note for operators:** SPY benchmark hourly bars (`sma_crossover_trader._fetch_benchmark_trend_inputs`) now follow `market_data_ib` like other historical reads; if `:4001` is transiently down before `#629` fallback, benchmark inputs fail open for 5 minutes. No caching or pacing delays are enabled yet (observability first). See `tradingbot-documentation/architecture/ADR_IBKR_ADAPTER.md` and `bots#818`.
 
 ## 0. Update — 20 Dec 2026 (bots#814/#815, dashboard#242/#243, tools#268/#269, services#100)
 
