@@ -6,17 +6,25 @@ This document covers the continuous deployment pipeline, container build specifi
 
 ## 🚀 Continuous Deployment (GitHub Actions)
 
-Production deployments are automated via **GitHub Actions** upon merging or pushing to the `main` branch:
+Production deployments are automated via **GitHub Actions** when a PR is merged into the protected `main` branch (direct pushes to `main` are blocked by GitHub branch protection and the local `pre-push` hook):
 
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
-    Push["git push origin main"] --> Lint["Lint & Test Suite<br/>(pytest tests/ -v)"]
+    Dev["feat/* or fix/*<br/>PR -> develop"] --> Promote["Downtime Window<br/>PR develop -> main (merge commit)"]
+    Hotfix["Critical Hotfix<br/>hotfix/* off main<br/>(or cherry-pick)"] --> Promote
+    Promote --> Lint["Lint & Test Suite<br/>(pytest tests/ -v)"]
     Lint --> Build["Cloud Build Container<br/>(Dockerfile)"]
     Build --> Deploy["Deploy to Cloud Run<br/>(us-central1)"]
     Deploy --> Verify["Smoke Test Healthcheck<br/>(GET /api/health)"]
 ```
 
+- **Branching & Promotion (`develop` → `main`)**:
+  - **Regular work**: Branch `feat/*` or `fix/*` off **`develop`** and merge via PR into **`develop`** (`pr-checks.yml` runs on PRs targeting both `develop` and `main`).
+  - **Downtime-window promotion**: Once changes in `develop` are confirmed, merge **`develop` → `main`** via PR using a **regular merge commit** (never squash) during a downtime window. Any merge to `main` immediately triggers Cloud Run deployment.
+  - **Critical hotfixes (two options)**: Branch `hotfix/*` off `main` (PR → `main`, then back-merge `main` into `develop`), **or** cherry-pick a specific commit from `develop` onto a `hotfix/*` branch off `main`.
+  - **Protection**: GitHub branch protection on `main` requires a PR (0 approvals so the owner can self-merge), blocks force pushes and deletions, and allows emergency admin bypass (`enforce_admins: false`). `required_status_checks` is left unset so docs-only PRs skipping `pr-checks.yml` via `paths-ignore` are not blocked.
+  - **Scope**: Applies to all 4 code repos (`tradingbot-bots`, `tradingbot-dashboard`, `tradingbot-services`, `tradingbot-tools`). `tradingbot-documentation` stays simple (`main`-only, PR required by local hook), and this wiki remains on `master`.
 - **Deployment Duration**: $\approx 2.5 - 3 \text{ minutes}$.
 - **Workload Identity**: Authenticates securely to Google Cloud without storing long-lived service account keys in GitHub Secrets.
 - **Service Name**: `trading-dashboard`

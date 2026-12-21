@@ -107,6 +107,18 @@ pytest --cov=. --cov-report=term-missing
 
 ---
 
+## 🔀 Branching & PR Workflow
+
+All 4 code repos (`tradingbot-bots`, `tradingbot-dashboard`, `tradingbot-services`, `tradingbot-tools`) use a promotion-based **`develop` → `main`** model:
+
+1. **Regular work**: Branch `feat/*` or `fix/*` off **`develop`** and open a PR into **`develop`** (`pr-checks.yml` runs on both `develop` and `main`).
+2. **Downtime-window promotion**: Once changes in `develop` are confirmed, open a PR from **`develop` → `main`** and merge with a **regular merge commit** (never squash). Direct pushes to `main` are blocked.
+3. **Critical hotfixes**: Either branch `hotfix/*` off `main` (PR → `main`, then back-merge `main` into `develop`), or cherry-pick the specific commit from `develop` onto a `hotfix/*` branch off `main`.
+
+> `tradingbot-documentation` uses a simpler `main`-only workflow (PR required by local hook), and this wiki stays on `master`.
+
+---
+
 ## 🪲 Developer Debugging Tips
 
 1. **Inspecting Route Endpoints**:

@@ -84,5 +84,7 @@ When an operator issues a command on the dashboard (e.g. Pause, Restart, Reset, 
 ### 4. Deployment Contract (pinned pair)
 Code and config deploy as **one pinned pair**: the daily scheduled deploy resolves config `main` once, validates both halves before touching the VM, syncs them in one window under an atomic deploy lock, asserts the manifest matches the pinned SHAs, regenerates timers, and restarts once (skipping the restart off-hours when the live gateway `:4001` is down). Manual workflow dispatch is discouraged — see [[Cloud-Run-Deployment]].
 
+**Branching & promotion:** The 4 code repos (`tradingbot-bots`, `tradingbot-dashboard`, `tradingbot-services`, `tradingbot-tools`) accumulate regular changes on **`develop`** and promote **`develop` → `main`** via PR (regular merge commit, never squash) during downtime windows. Critical fixes use `hotfix/*` off `main` (back-merged to `develop`) or a cherry-pick from `develop`. `tradingbot-documentation` stays `main`-only and this wiki stays on `master`.
+
 ---
 *Next: Learn how to access and navigate the dashboard in [[Operator-Quickstart]].*
