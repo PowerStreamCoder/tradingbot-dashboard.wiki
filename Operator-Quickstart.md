@@ -63,7 +63,7 @@ Every view across the dashboard features a unified, real-time status header:
 | **Bot Focus** | `/bot-focus` or `/bot/{id}` | Deep-dive telemetry for a single symbol (e.g. `NVDA`, `IWM`). 1h line chart with SMA overlays, positions/orders, option overlays, and log console. |
 | **Performance** | `/performance` | Institutional performance scorecard: Sharpe, Sortino, Calmar, SEC Rule 605/606 execution benchmarking and slippage. Manual entries excluded unless `include_manual=true`. |
 | **Agent Efficiency** | `/agent-efficiency` | 🆕 Per-agent scorecards: counterfactual attribution of adaptive nudges, opportunity quality (incl. `rvol_too_low` attribution), ML exit-arbitration metrics, safety alerts. |
-| **Audit Review** | `/audit-review` | 🆕 Trade Log Auditor runs/findings (25 checks) with operator decisions. |
+| **Audit Review** | `/audit-review` | 🆕 Trade Log Auditor runs/findings (27 checks) with operator decisions. |
 | **Governance** | `/governance-review` | Audit trail of closed-loop adaptive changes (`applied_changes`/`adaptive_action_log` with provenance), exit diff proposals, derived exit policy (read-only), and verification of ±35% parameter drift limits. |
 | **Learning** | `/learning-review` | Review queue for nightly machine learning candidates, regime transition matrices, and trade cluster findings. |
 | **StockPicker** | `/bot-focus?show=stockpicker` | Multi-symbol scanner with macro sentiment (Finnhub, NewsAPI, AlphaVantage) and single-click bot provisioning. (Tab on Bot Focus — there is no standalone `/stockpicker` page route.) |

@@ -1,4 +1,4 @@
-# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 21 Dec 2026)
+# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 23 Dec 2026)
 
 > [!IMPORTANT]
 > This page is the delta between the wiki as originally written (19–30 Nov 2026) and the
@@ -7,6 +7,24 @@
 > behaviour in operator terms.
 
 ---
+
+## 0b. Update — 21–23 Dec 2026 (bots PRs #819–#842, dashboard #246/#248, services #103/#105/#109, tools #275/#277/#279/#280)
+
+- **🎯 Opportunity Engine Phase 3 is now LIVE on all 6 canaries (bots#528, PR #829):** `opportunity_mode=live` runs on **AFRM, CAT, INSW, IWM, MSFT, NVDA** (QQQ remains off) via `SmaOpportunityExecutionMixin` with calibration artifact `opp-cal-v1-37d05b94` (+0.008762 OOF Brier on 27 labels). All OE-specific live restrictions were removed (`opportunity_live_execution_enabled` deleted, paper-only profile guard, Firestore kill switch, and OE daily-budget gate removed) — OE complements legacy SMA, sharing the pending-entry/position lock and re-entry suppression.
+- **🛡️ Broker server-stop reconciliation & empty-quote fallback (bots PR #842):** startup orphan cleanup preserves restored buckets' owned `STP`/`TRA` stop IDs and `ensure_server_stops()` converges each bucket per bar. Entry fills now rest **exactly one** broker stop (`STP` until trailing activates, then `TRA` only; **none** while a short call is live), and both `STP` and `TRA` are cancelled before CC sales and exits. `OptionBroker.get_option_quote()` now falls back to SMART snapshot + CBOE/AMEX retries on *any* empty primary quote (entitlement-code gate removed).
+- **🎛️ Covered-call hardening & Level 1 overlay disablement (bots #820/#823/#825/#827/#832/#838):**
+  - **Protective collars & PMCC disabled** in `iwm`/`msft`/`nvda`/`qqq` pending IBKR Level 2/3 options permission (linked account holds Level 1 only; paper mirrored it and 201-rejected collar/PMCC legs). Plain covered calls stay enabled.
+  - **Stop-loss race guard (R1, #811):** `sell_covered_call()` revalidates bucket sale-validity pre-transmit and buys back immediately if the underlying vanished post-fill (`r1_post_fill_underlying_gone`).
+  - **Narrowed pre-call deferral (R2, #811):** only `profit_target`, `profit_target_atr`, `partial_scale_out`, `scale_out_partial` defer inside the 600s pre-call window; profit-protection exits (`trailing_stop`, `peak_giveback_shield`, `sma_slope`, `max_hold`, `time_decay`, `gap_fade_shield`) fire immediately.
+  - **Buyback off-loop, cache polling & anti-churn (#823/#827/#838):** `close_covered_call()` defers when called on the running event loop; `buy_to_close_call()` polls the refreshed portfolio cache (≤12 × 0.25s) before declaring a short absent; `ABSENT` reconciliation closes the leg (`reconciled_absent_buyback`, emits `option_buyback` `RECONCILED_ABSENT`) and blocks same-day re-sale churn; market fallback stamps honest `fallback_reason` (`NO_QUOTE` vs `LIMITS_FAILED`); `option_buyback` persists #493 B7 slippage telemetry and `option_mtm_stale` is now handled in `option_events`.
+  - **Stale-mark latch & counter separation (#175/#659):** throttled/failed fetches inside the freshness window keep `BROKER_MID` and clear stale latches; persisted `option_buyback_attempts` is separate from auditor-owned `option_reconcile_retries`, which classifies `MATCH`/`ABSENT` before burning a retry.
+- **⏱️ Clock-skew & restart guards (bots #821/#830/#840, #832 R5):** overnight guard defers when eval/tick quote age `< -5s` (no longer flattens on replayed bar clock skew); premarket/gap-fade shields ignore NaN/non-positive ticks and preserve the fetched premarket range date at rollover; `DailySwingTrader` persists shadow/live position state across nightly restarts; `MetricsRecorder._bump()` is locked (`_counter_lock`).
+- **🔌 IBKRAdapter review hardening (bots#818, PR #819):** concrete transport gating (`is_concrete_transport()` fixing Python ≤3.11 `MagicMock` matches), `resync_holder_transport()`, `ReadOnlyMarketDataPort` facade, shared `AdapterMetrics` published as `ibkr_adapter_metrics` on `bot_status` heartbeat, endpoint-change socket teardown, `reqId`-scoped `ErrorCapture`, and `time.monotonic()` submit wait.
+- **🔔 Alert fix-status vs live commit & auditor OPT reconciliation (bots #836, tools #277):** outgoing alerts compare against `config/known_fixes.json` and deployed commit markers (`pending_deploy` keeps priority; `applied_pre_deploy` downgrades to `[INFO]` and routes to Daily Digest spool; `possible_regression` keeps priority; `unknown` fails open). Trade Log Auditor reconciles `OPT` broker executions against fill-bearing `option_events` (`[OPT]` label on truly untracked fills) and forwards fix-status metadata (`queued_digest` handled in `AlertMemory`).
+- **📊 E4 live 5-min execution bars (bots #834, tools #275):** `_persist_2min_bar()` now persists any sub-hourly execution bar (live fleet writes 5-min / `300s` bars into `bars_2min`, previously skipped by `== 120s`), and Q7 labels granularity dynamically (`'5min bars (E4)'`).
+- **🖥️ Dashboard position tile/table fixes (dashboard #246/#248):** null-guarded option MTM/P&L (`!= null`, hash cached only after render), tile aggregates across all active buckets, stopped double-counting `coveredCallGain` on top of combined `unrealizedPnL`, and required `optionCurrentValue > 0`.
+- **🐋 Live gateway persistence & smoke gate (services #62/#103/#105):** live gateway (`:4001`) settings bind-mount to `~/.ibgateway-live-settings` (`TWS_SETTINGS_PATH=/home/ibgateway/tws_settings`); 08:35 ET starter runs the **full** smoke gate (live `U...` + SPY quote ≤5s, 3 retries); wait loops use wall-clock `date +%s` deadlines. *(One-time VM `recreate-live` step pending operator window.)*
+- **🧪 Parity pilot & golden-harvest timer (tools #279/#280, services #109):** added `parity_pilot.py` (continuous, `--state-dir` restore, `--hourly-dir` 90d warmup, `--ticks-dir`, `entry_source` stratification), `backfill_bars_from_ticks.py`, `harvest_golden_snapshots.py` (pre-open `<08:51 ET` labeled `post_close`), `fill_probe.py` (gate-2 slippage probe), and `golden-harvest.timer` (Mon–Fri 17:30 ET).
 
 ## 0a. Update — 21 Dec 2026 (bots#818 Phases 1–4D complete)
 
@@ -26,11 +44,11 @@
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'background':'#0d1117','primaryTextColor':'#e6edf3','primaryBorderColor':'#30363d','lineColor':'#58a6ff','fontSize':'14px'}}}%%
 flowchart LR
-    E["🚪 Entries<br/>MTF veto removed<br/>RVOL floor 0.60×<br/>Opportunity shadow"] --> X["🛡️ Exits & fleet risk<br/>11-level cascade<br/>−5% brake · $250k cap<br/>cancel-all"]
-    X --> C["🎛️ Covered calls<br/>runtime-derived<br/>collars/PMCC paper-only"]
-    C --> A["🧠 Adaptive + learning<br/>#582 provenance/CF<br/>rate-limited alerts"]
-    A --> AU["🕵️ Auditor<br/>25 checks · ontology<br/>arrival-mid slippage"]
-    AU --> S["👁️ Sentinel + gateways<br/>08:30 thesis audit<br/>:4001/:4002 dual feed"]
+    E["🚪 Entries<br/>MTF veto removed<br/>RVOL floor 0.60×<br/>OE Phase 3 live"] --> X["🛡️ Exits & fleet risk<br/>11-level cascade<br/>−5% brake · $250k cap<br/>single server stop"]
+    X --> C["🎛️ Covered calls<br/>1-DTE runtime-derived<br/>collars/PMCC disabled (L1)"]
+    C --> A["🧠 Adaptive + learning<br/>#582 provenance/CF<br/>fix-status alerts"]
+    A --> AU["🕵️ Auditor<br/>27 checks · OPT recon<br/>5-min E4 Q7"]
+    AU --> S["👁️ Sentinel + gateways<br/>08:30 thesis audit<br/>:4001 volume + smoke"]
     S --> D["📊 Dashboard & auth<br/>~90 routes · TOTP<br/>agent-efficiency/audit"]
     classDef engine fill:#2b2140,stroke:#bc8cff,color:#e6edf3,stroke-width:1.5px
     classDef store fill:#123332,stroke:#39c5cf,color:#e6edf3,stroke-width:1.5px
@@ -49,8 +67,8 @@ flowchart LR
 
 | 🚪 Entries | 🛡️ Exits | 🎛️ Options | 🧠 Adaptive | 🕵️ Auditor | 👁️ Sentinel | 📊 Dashboard |
 |:--|:--|:--|:--|:--|:--|:--|
-| MTF veto ❌ removed | 11-level cascade | Runtime-derived | #582 rebuild | 25 checks | 08:30 ET audit | ~90 routes |
-| RVOL floor ✅ 0.60× | −5% daily-loss brake | Collars/PMCC 🧪 paper | CF attribution | Arrival-mid slippage | FULL-quality gate | TOTP fail-closed |
+| MTF veto ❌ removed | 11-level cascade | Runtime-derived | #582 rebuild | 27 checks | 08:30 ET audit | ~90 routes |
+| OE Phase 3 ✅ live | −5% daily-loss brake | Collars/PMCC ⏸️ L2/3 | Fix-status alerts | OPT recon + 5m E4 | :4001 volume+smoke | TOTP fail-closed |
 
 ## 1. Entries: MTF veto is gone, RVOL floor is in (#528, #640)
 
@@ -64,11 +82,12 @@ flowchart LR
   `rvol_too_low`; legacy MTF/min-edge rows surface as `legacy_mtf_blocked`.
 - **15-minute closes are context, not a gate:** they feed the opportunity feature
   `mtf_alignment` only.
-- **Opportunity → Exposure engine (#528) is shadow-only.** `live` mode is refused and
-  downgraded to `shadow`; candidates carry `shadow_only=True, order_placed=False`.
-  Shadow canaries: **NVDA, MSFT, AFRM, INSW** (Phase 2b) and **IWM, CAT** (Phase 3a
-  paper-label canaries). **QQQ stays off.** A separate internal paper-label path exists
-  but is **default-off** and paper-only.
+- **Opportunity → Exposure engine (#528) — updated 22 Dec 2026 (Phase 3 live):**
+  `opportunity_mode=live` is now active on all 6 canaries (**AFRM, CAT, INSW, IWM, MSFT, NVDA**;
+  **QQQ stays off**) with pinned calibration artifact `opp-cal-v1-37d05b94` (+0.008762 OOF Brier
+  on 27 clean-era labels). All OE-specific live restrictions (`opportunity_live_execution_enabled`,
+  paper-only profile guard, Firestore kill switch, OE daily budget) were removed in PR #829 —
+  OE complements legacy SMA and shares the pending-entry/position lock and re-entry suppression.
 - `AdaptiveEntryAgent` no longer vetoes or sizes. It tunes only four opportunity
   thresholds: `min_confidence`, `rvol_floor`, `adx_soft_floor`, `breakout_atr_mult`
   (bands: relaxed/base/strict). `OpportunityAllocator` is the sole owner of sizing/risk caps.
@@ -127,10 +146,10 @@ See [[View-Bot-Focus]] (opportunity panel) and [[View-Agent-Efficiency]] (labels
   the whole legacy CC knob family (delta filters, roll triggers, strike offsets,
   suitability screens, premium floors, horizon/income-hold knobs) is **rejected stale**.
   Defaults: hold to expiry, no defensive roll (roll seam returns `NO_ROLL`, dormant).
-- New bounded features (all **default-off**): **premium-financed protective collars**
-  (#532, put debit ≤50% of collected credit, paper-only), **bounded IV surface posture**
+- New bounded features (collars/PMCC **disabled pending IBKR Level 2/3** since 21 Dec 2026, bots PR #820 — account holds Level 1 only): **premium-financed protective collars**
+  (#532, put debit ≤50% of collected credit), **bounded IV surface posture**
   (#533, 7/30/60d sampling, fail-open to scalar posture), **PMCC spread path**
-  (#534, paper-only, LEAPS δ≥0.80), split-spread orders for price improvement (#537).
+  (#534, LEAPS δ≥0.80), split-spread orders for price improvement (#537).
   The option buyback ladder is bounded: mid limit 5s → one re-quote ≤ mid×1.10 for 3s →
   market only after both fail.
 - Option P&L now carries **mark provenance → confidence** (a mark from a stale/derived
@@ -167,7 +186,7 @@ See [[View-Bot-Focus]] (opportunity panel) and [[View-Agent-Efficiency]] (labels
 
 ## 5. Auditor & ontology (tradingbot-tools)
 
-- Trade Log Auditor now registers **25 checks** (see [[View-Audit-Review]]), including
+- Trade Log Auditor now registers **27 checks** (see [[View-Audit-Review]]), including
   Dec additions: `losing_scale_out`, `slippage_induced_stop`, `giveback_shield_at_loss`,
   `entry_exit_qty_mismatch`, `stale_entry_timestamp`, `unconfirmed_fill_trade`, `excessive_slippage`,
   `rapid_churn_reentry` (plus `cascade_supersedes_inversion` from the ontology layer;

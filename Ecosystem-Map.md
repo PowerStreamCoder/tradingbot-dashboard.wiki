@@ -13,7 +13,7 @@ The **TradingBots** ecosystem is an institutional multi-repository algorithmic t
 | **`tradingbot-bots/config/`** | Bot registries (`bots.json`), per-symbol params, volatility presets, environment profiles (`paper.json`, `live.json`), and macro calendars — canonical in-repo since #594 (the former `tradingbot-config` repo is **deleted**) | JSON, Python validation suite | [Bots Repo](https://github.com/PowerStreamCoder/tradingbot-bots/tree/main/config) |
 | **`tradingbot-documentation`** | Central system documentation, formal RFCs, operator runbooks, baseline logs, and living findings register (F1–F20, D1–D36) | Markdown, Mermaid | [Docs Repo](https://github.com/PowerStreamCoder/tradingbot-documentation) |
 | **`tradingbot-services`** | Systemd units/timers (fleet start/stop, sentinel audit, auditor, learning, watchdog), dual IB-gateway containers (paper `:4002`, live `:4001` with 2FA-safe restarts), deploy lock | Linux systemd, Bash, Docker | [Services Repo](https://github.com/PowerStreamCoder/tradingbot-services) |
-| **`tradingbot-tools`** | High-fidelity live-engine backtesting harness, Bot Parameter Lab (`tune_bot_params.py`), offline Trade Log Auditor (25 checks), knowledge-graph/ontology layer | Python 3.11, pytest, Firestore | [Tools Repo](https://github.com/PowerStreamCoder/tradingbot-tools) |
+| **`tradingbot-tools`** | High-fidelity live-engine backtesting harness, `#279` parity pilot & `fill_probe`, Bot Parameter Lab (`tune_bot_params.py`), offline Trade Log Auditor (27 checks), knowledge-graph/ontology layer | Python 3.11, pytest, Firestore | [Tools Repo](https://github.com/PowerStreamCoder/tradingbot-tools) |
 | **GCP Secret Manager** | Centralized, encrypted secrets vault holding API keys, TOTP 2FA seeds, and runtime credentials | GCP Secret Manager, IAM, KMS | Cloud Platform |
 
 ---
@@ -67,7 +67,8 @@ The production runtime (`tradingbot-bots`) does **not** host a public web server
 - **`bot_overview`**: Symbol summary, current active buckets (upward vs downward), unrealized/realized P&L, current market regime.
 - **`historical_bars`**: Hourly OHLCV candles (last 250 bars) with SMA5/SMA20/SMA200 indicators.
 - **`trades` / `entries` / `entry_decisions`**: fills, entry-leg records (every entry order id, incl. broker adoptions), and per-gate ALLOWED/BLOCKED verdicts.
-- **`opportunity_candidates` / `opportunity_allocations`**: shadow Opportunity Engine telemetry (no orders).
+- **`opportunity_candidates` / `opportunity_allocations`**: Opportunity Engine telemetry (Phase 3 live on 6 canaries since 22 Dec 2026; QQQ off).
+- **`bars_2min`**: sub-hourly execution bars (`bar_size_seconds`: live fleet writes `300` / 5-min bars) for E4 Q7 path review.
 - **`option_events`**: covered-call lifecycle with mark provenance (`optionMtmBasis`/`optionPnlConfidence`).
 
 ### 2. Dashboard to VM Runtime (Bot Control RPC)
@@ -77,7 +78,8 @@ When an operator issues a command on the dashboard (e.g. Pause, Restart, Reset, 
 - VM bot-control endpoints answer synchronously with `200` (fleet commands: `{status: "accepted", command_id, generation}`); create/close-position results are polled via Firestore `bot_command_status` (`GET /api/bot-command-status/{client_id}` reads `bots/bot_{id}`, not the VM).
 
 ### 3. Offline Tools to Dashboard
-- **`tradingbot-tools`** executes nightly parameter optimization, the 16:45 ET Trade Log Auditor (25 checks → `audit_runs`/`audit_findings`), and exit-rule analysis.
+- **`tradingbot-tools`** executes nightly parameter optimization, the 16:45 ET Trade Log Auditor (27 checks + OPT reconciliation via `option_events` → `audit_runs`/`audit_findings`), the `#279` parity pilot / `fill_probe`, and exit-rule analysis.
+- **`tradingbot-services`** also runs `golden-harvest.timer` (17:30 ET weekdays, PR #109) copying `trader_state_*.json` into `data/golden/<date>/` for parity-pilot restore runs.
 - The **Nightly Learning Engine** (23:00 ET) writes `learning_candidates`; resolved auditor findings are routed *out* of that queue.
 - The dashboard surfaces proposals on `/governance-review`, `/learning-review`, and `/audit-review`; measured agent outcomes land on `/agent-efficiency`.
 

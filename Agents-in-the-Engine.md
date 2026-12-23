@@ -18,7 +18,7 @@ flowchart TD
         PNL["🛡️ AdaptivePnLAgent<br/>in-flight risk · shields · scale-out"]
         CC["🎛️ AdaptiveCoveredCallAgent<br/>live IV/ADX refinement of CC posture"]
         ML["🧠 MLExitArbitrator<br/>discretionary-branch arbitration"]
-        OPP["🎯 OpportunityEngine + Allocator<br/>shadow candidates & verdicts"]
+        OPP["🎯 OpportunityEngine + Allocator<br/>Phase 3 live (6 canaries)"]
     end
     subgraph Loop["Closed loop"]
         FB["🔁 AdaptiveFeedbackEngine<br/>scores actions · nudges thresholds"]
@@ -26,7 +26,7 @@ flowchart TD
     end
     subgraph Offline["Offline — nightly / scheduled"]
         LEARN["🧠 LearningEngine (23:00 ET)<br/>learning_candidates"]
-        AUD["🕵️ TradeLogAuditor (16:45 ET)<br/>25 checks → findings"]
+        AUD["🕵️ TradeLogAuditor (16:45 ET)<br/>27 checks · OPT recon → findings"]
     end
     ORC --> ENT
     ORC --> PNL
@@ -60,8 +60,8 @@ flowchart TD
 | 🛡️ **AdaptivePnLAgent** | `trading/adaptive_pnl_agent.py` | Runtime, per tick | Break-even lock (+1.0R default), scale-out (+1.5R), time-decay, peak-giveback shield, ORB/gap-fade shields, volume-profile anchors, loss-streak sizing dampening | Become an entry gate; bypass the cascade's protected branches |
 | 🎛️ **AdaptiveCoveredCallAgent** | `trading/adaptive_covered_call_agent.py` | Runtime, per bar (live CC eligibility/sale path) | `DynamicCoveredCallParams` proposals (IV/IV-rank premium scaling, ADX/regime-detail cushion, confirmation) folded into `compute_runtime_call_posture` as bounded deltas; `pre_scan_option_yield` | Own eligibility/tenor/strike/delta — `covered_call_policy` posture stays sole owner and clamps every proposal |
 | 🧠 **MLExitArbitrator** | `trading/ml_exit_arbitrator.py` | Runtime, on exit verdicts | Weighted choice among *discretionary* fireable branches (`trailing_stop`, `profit_target`, `peak_giveback_shield`, `sma_slope`) | Suppress any exit; touch critical branches (`overnight_gap`, `emergency`, stops, `atr_stop`, `regime_flip`, `max_hold`, Friday/weekend, net-cost-basis) |
-| 🎯 **OpportunityEngine (+TrendMomentumGenerator)** | `trading/opportunity_engine.py` | Runtime, per bar | Shadow candidates (`trend_continuation`, `momentum_breakout`) with point-in-time features | Place **any** order (`live` refused → `shadow`) |
-| 🎯 **OpportunityAllocator** | `trading/opportunity_allocator.py` | Runtime, per candidate (shadow) | Allocation verdicts/reasons (daily cap, position cap, daily-loss/drawdown halts, VIX bands, correlation) | Execute; own anything but shadow sizing verdicts |
+| 🎯 **OpportunityEngine (+TrendMomentumGenerator)** | `trading/opportunity_engine.py` + `sma_opportunity_execution.py` | Runtime, per bar | Live candidates (`trend_continuation`, `momentum_breakout`) on 6 canaries (`opportunity_mode=live`, no OE-specific flags) | Place orders directly — routes through `UnifiedEntryHandler` sharing legacy SMA's pending-entry lock |
+| 🎯 **OpportunityAllocator** | `trading/opportunity_allocator.py` | Runtime, per candidate | Allocation verdicts & sizing (position cap, daily-loss/drawdown halts, VIX bands, correlation) | Bypass `UnifiedEntryHandler` invariants |
 | 🔁 **AdaptiveFeedbackEngine** | `trading/adaptive_feedback_engine.py` | Runtime + on close | Logs every adaptive action, links outcomes (canonical all-legs P&L), CF attribution, nudged thresholds within clamps/write gate | Write outside the gate (clamps/step/provenance/CF/mode); edit `bots.json` (VM-local overrides only) |
 | 🌙 **LearningEngine** | `trading/learning_engine.py` | Nightly 23:00 ET | `learning_candidates` proposals for operator review | Apply anything without the dashboard decision + bots-side approve path |
 | 🕵️ **TradeLogAuditor** | `tradingbot-tools/auditor/` | Daily 16:45 ET | `audit_findings` (proposal-only) | Apply changes; enter the learning queue once resolved |

@@ -1,15 +1,15 @@
 # 🏠 TradingBot Dashboard — Mission Control
 
-![Ecosystem](https://img.shields.io/badge/Ecosystem-v6.0-39c5cf?style=flat-square) ![Updated](https://img.shields.io/badge/Updated-9%20Dec%202026-bc8cff?style=flat-square) ![Platform](https://img.shields.io/badge/Cloud%20Run-us--central1-58a6ff?style=flat-square) ![Broker](https://img.shields.io/badge/Broker-IBKR-3fb68b?style=flat-square) ![Fleet](https://img.shields.io/badge/Fleet-7%20bots%20paper-d29922?style=flat-square)
+![Ecosystem](https://img.shields.io/badge/Ecosystem-v6.0-39c5cf?style=flat-square) ![Updated](https://img.shields.io/badge/Updated-23%20Dec%202026-bc8cff?style=flat-square) ![Platform](https://img.shields.io/badge/Cloud%20Run-us--central1-58a6ff?style=flat-square) ![Broker](https://img.shields.io/badge/Broker-IBKR-3fb68b?style=flat-square) ![Fleet](https://img.shields.io/badge/Fleet-8%20bots%20paper-d29922?style=flat-square)
 
 
 
-Welcome to the **TradingBot Dashboard Wiki** (updated **9 Dec 2026** — see [[Trading-Engine-Whats-New]] for everything that changed since the November edition).
+Welcome to the **TradingBot Dashboard Wiki** (updated **23 Dec 2026** — see [[Trading-Engine-Whats-New]] for everything that changed since the November edition).
 
 The **TradingBot Dashboard** is an institutional-grade, real-time monitoring, governance review, execution performance benchmarking, and bot control web application for the Interactive Brokers (IBKR) algorithmic trading ecosystem, deployed serverless on **Google Cloud Run**.
 
 > [!IMPORTANT]
-> **Headline engine changes since November:** the MTF entry veto is **removed** (live gates are now Regime + a 0.60× RVOL floor); the Opportunity → Exposure engine runs **shadow-only** on six canaries; exits use an **11-level cascade** with fleet-wide daily-loss (5%) and $250k gross-exposure brakes and a fleet cancel-all kill switch; a pre-market **thesis sentinel** re-scores open positions; dashboard auth is **TOTP and fail-closed in production**; paper trading now uses the **live read-only quote feed (:4001)**.
+> **Headline engine changes (as of 23 Dec 2026):** the MTF entry veto is **removed** (live gates are Regime + 0.60× RVOL floor); the Opportunity → Exposure engine is **Phase 3 live** on all six canaries (unrestricted, no OE-only flags; QQQ off); exits use an **11-level cascade** with fleet-wide daily-loss (5%) and $250k gross-exposure brakes, single-stop broker reconciliation (`STP` → `TRA` → none while short call is live), and a fleet cancel-all kill switch; collars/PMCC are **disabled pending IBKR Level 2/3**; a pre-market **thesis sentinel** re-scores open positions; dashboard auth is **TOTP and fail-closed in production**; live gateway `:4001` persists settings on a host volume with a full post-launch smoke gate.
 
 ---
 
@@ -82,23 +82,23 @@ graph TD
 
 Eight bots are enabled in `tradingbot-bots/config/bots.json` (canonical in-repo registry since #594; the former `tradingbot-config` repo is deleted) — seven SMA-crossover bots plus the `spy_swing` daily-swing **shadow** bot — all on the **paper profile** (paper execution on the live read-only quote feed). `cc_mode` sets the objective — neither mode has a fixed holding period (the former 7–14 day INCOME hold floor was retired in bots#502; measured INCOME median hold ~21–22h, core-capped at 144h):
 
-| Symbol | `cc_mode` | Covered calls | Opportunity shadow |
+| Symbol | `cc_mode` | Covered calls | Opportunity Engine |
 |:---|:---|:---|:---|
-| **NVDA** | TOTAL_RETURN | On | Shadow (Phase 2b canary) |
-| **IWM** | INCOME | On | Shadow label (Phase 3a) |
-| **MSFT** | TOTAL_RETURN | On | Shadow (Phase 2b) |
-| **CAT** | TOTAL_RETURN | Off (long + short capable) | Shadow label (Phase 3a) |
+| **NVDA** | TOTAL_RETURN | On | **Live** (Phase 3 canary, `opp-cal-v1-37d05b94`) |
+| **IWM** | INCOME | On | **Live** (Phase 3 canary, `opp-cal-v1-37d05b94`) |
+| **MSFT** | TOTAL_RETURN | On | **Live** (Phase 3 canary, `opp-cal-v1-37d05b94`) |
+| **CAT** | TOTAL_RETURN | Off (long + short capable) | **Live** (Phase 3 canary, `opp-cal-v1-37d05b94`) |
 | **QQQ** | INCOME | On | **Off** |
-| **AFRM** | TOTAL_RETURN | Off | Shadow (Phase 2b) |
-| **INSW** | TOTAL_RETURN (`strategy_track`: GROWTH) | Off | Shadow (Phase 2b) |
-| **SPY** (`spy_swing`) | daily Donchian/SMA200 plugin (#730 Phase C) | Off | **Shadow only** — records signals, places no orders (canary flip gated on evidence) |
+| **AFRM** | TOTAL_RETURN | Off | **Live** (Phase 3 canary, `opp-cal-v1-37d05b94`) |
+| **INSW** | TOTAL_RETURN (`strategy_track`: GROWTH) | Off | **Live** (Phase 3 canary, `opp-cal-v1-37d05b94`) |
+| **SPY** (`spy_swing`) | daily Donchian/SMA200 plugin (#730 Phase C) | Off | **Shadow only** — records signals, places no orders (state persists across nightly restarts, PR #830) |
 
 > [!NOTE]
 > Canonical registry is `tradingbot-bots/config/bots.json` (8 bots incl. SPY shadow). Dashboard load order: sibling `tradingbot-bots/config/bots.json` → bundled mirror `config/bots.json` (currently identical, 8 bots) → Firestore-provisioned entries.
 
 Each symbol operates with:
 - **11-Level Exit Cascade**: `overnight_gap → emergency → stop_loss → atr_stop → peak_giveback_shield → trailing_stop → regime_flip → sma_slope → profit_target → max_hold → hold`, plus the Friday/weekend guard (carry only with ≥1.5R cushion) and the nightly overnight-hold gate (median gap ≤ 0.75× stop width, #607).
-- **Runtime-derived covered calls** (assignment-tolerant; **1-DTE tenor fleet-wide since 2026-12-12 — ordinary stock exits defer to call expiry, ITM expiry assigns at the strike, no buy-to-close except risk exits / negative combined-profit check**; no operator CC knobs) and bounded, default-off collars/PMCC (paper-only).
+- **Runtime-derived covered calls** (assignment-tolerant; **1-DTE tenor fleet-wide since 2026-12-12 — ordinary stock exits defer to call expiry, ITM expiry assigns at the strike, no buy-to-close except risk exits / negative combined-profit check**; no operator CC knobs). Protective collars and PMCC are **disabled pending IBKR Level 2/3 options permission** (bots PR #820; account holds Level 1 only).
 - **Fleet risk brakes**: restart-proof daily-loss halt at **−5%**, hard **$250k** fleet gross-exposure cap, fleet cancel-all kill switch.
 - **Closed-loop feedback** bounded within strict safety limits ($\pm35\%$), now with provenance/CF measurement on [[View-Agent-Efficiency]].
 

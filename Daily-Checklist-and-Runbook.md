@@ -11,7 +11,7 @@ The pre-market window runs on a fixed automation chain — verify each link rath
 | Time (ET) | Automation | Operator check |
 |:---|:---|:---|
 | 08:30 | **Thesis Sentinel audit** (`sentinel-audit.timer`) re-scores open positions vs entry thesis | Review Tier-2 advisories on Bot Focus; decide `accept_exit` / `harvest_now` / `dismiss` (dismiss needs a reason). Flat bots suppress advisories. A `degraded` (non-FULL-quality) run publishes **no** baseline — do not trade on stale scores. |
-| 08:35 | **Live IB Gateway pre-open start** (`:4001`, 2FA-safe) | Confirm `:4001` listening. Paper quotes are read from this feed; if it is down at boot the fleet (correctly) refuses to start. |
+| 08:35 | **Live IB Gateway pre-open start** (`:4001`, 2FA-safe) | Confirm `:4001` listening. Runs the **full smoke gate** (live `U...` account + SPY quote ≤5s, 3 retries; `services#62`). Settings persist on `~/.ibgateway-live-settings`. Paper quotes are read from this feed; if it is down at boot the fleet refuses to start. |
 | 08:51 | **Fleet start** (`trading-bot-manager-start.timer`) | All 7 tiles → `RUNNING`, heartbeats <30s. |
 | — | Fleet health probe (read-only) | See the probe command block below the table. ⚠️ Grep must be `UniversalSMABot.py`; stale docs saying `launcher.py` always report 0. |
 
@@ -77,7 +77,7 @@ flowchart TD
 ```
 
 ### Intraday Key Checks:
-- **Covered Call Posture & Expiration**: CC eligibility/strike are runtime-derived per regime×mode (**1-DTE tenor fleet-wide since 2026-12-12**; offsets clamped 0.1–8%) — there are no operator delta/roll knobs to check. Default posture is hold-to-expiry/assignment: ordinary stock exits defer to call expiry (no buy-to-close), so expect positions carrying an open call to sit until expiry (≤ ~1 trading day) unless a risk stop or a negative combined-profit check fires; verify premium and mark confidence (`LIVE` vs `STALE`/`MODEL`) on the tile instead of chasing deltas. Collars/PMCC are default-off and paper-only.
+- **Covered Call Posture & Expiration**: CC eligibility/strike are runtime-derived per regime×mode (**1-DTE tenor fleet-wide since 2026-12-12**; offsets clamped 0.1–8%) — there are no operator delta/roll knobs to check. Default posture is hold-to-expiry/assignment: ordinary stock exits defer to call expiry (no buy-to-close), so expect positions carrying an open call to sit until expiry (≤ ~1 trading day) unless a risk stop or a negative combined-profit check fires; verify premium and mark confidence (`LIVE` vs `STALE`/`MODEL`) on the tile instead of chasing deltas. Collars/PMCC are **disabled pending IBKR Level 2/3** (bots PR #820; account holds Level 1 only).
 - **Adaptive Parameter Drift**: On `/governance-review`, check that closed-loop adjustments remain well within the $\pm35\%$ safety threshold. If an agent is aggressively tightening stops due to localized noise, review the adaptive log.
 - **API Latency & Firestore Quotas**: Ensure header latency pill stays green (<2s).
 
@@ -96,16 +96,17 @@ Market close requires confirming end-of-day order execution, the overnight-carry
 | **3. Swing Positions Check** | 16:00 | Confirm swing buckets held overnight have valid broker-side stop orders attached. |
 | **4. Option Expirations** | 16:05 | For contracts expiring today, verify assignment or worthless expiration status in the option overlay panel. |
 | **5. Fleet Stop** | 16:39 | `trading-bot-manager-stop.timer` runs the 25-second graceful shutdown (selective cancellation, atomic state persist). |
-| **6. Daily P&L Sign-Off** | 16:45 | Trade Log Auditor runs (25 checks). Open `/pnl-reporting` and cross-verify realized P&L against the Interactive Brokers daily account statement. |
+| **6. Daily P&L Sign-Off** | 16:45 | Trade Log Auditor runs (27 checks, OPT reconciliation via `option_events`). Open `/pnl-reporting` and cross-verify realized P&L against the Interactive Brokers daily account statement. |
 
 ---
 
 ## 🌙 5. Nightly Autonomous Jobs
 
 After market hours, automated engines prepare the next trading day:
-1. **Trade Log Auditor (`16:45 ET`)**: 25 integrity/anomaly/trade-logic checks → `/audit-review`. HIGH findings alert immediately (rate-limited); medium/low roll into the daily verification digest.
-2. **StockPicker Screener**: news-driven multi-symbol screening (candidates ranked from NewsAPI/Finnhub/AlphaVantage/SEC/Yahoo sources — no fixed index universe) with momentum, liquidity, and sentiment. Outputs top picks to the StockPicker tab (`/bot-focus?show=stockpicker`). Provisioning is now zero-config (full `bot_params` forwarded to the VM) — see [[View-StockPicker]].
-3. **Nightly Learning Engine (`23:00 ET`)**: evaluates closed trades across regimes, writes candidate improvements to `learning_candidates` (manual entries and resolved audit findings excluded). Review in `/learning-review` before the 08:30 sentinel run.
+1. **Trade Log Auditor (`16:45 ET`)**: 27 integrity/anomaly/trade-logic checks (+ OPT reconciliation via `option_events`) → `/audit-review`. HIGH findings alert immediately (rate-limited; exit `5` on findings nights); pre-deploy fixes route as `[INFO]` to the daily digest; medium/low roll into the daily verification digest.
+2. **Golden State Snapshot Harvester (`17:30 ET`)**: `golden-harvest.timer` (services PR #109) copies `trader_state_*.json` into `data/golden/<date>/` for parity-pilot restore runs (`tools#279`).
+3. **StockPicker Screener**: news-driven multi-symbol screening (candidates ranked from NewsAPI/Finnhub/AlphaVantage/SEC/Yahoo sources — no fixed index universe) with momentum, liquidity, and sentiment. Outputs top picks to the StockPicker tab (`/bot-focus?show=stockpicker`). Provisioning is now zero-config (full `bot_params` forwarded to the VM) — see [[View-StockPicker]].
+4. **Nightly Learning Engine (`23:00 ET`)**: evaluates closed trades across regimes, writes candidate improvements to `learning_candidates` (manual entries and resolved audit findings excluded). Review in `/learning-review` before the 08:30 sentinel run.
 
 ---
 *Next: Learn how to handle emergencies and risk shutdowns in [[Emergency-Procedures]].*
