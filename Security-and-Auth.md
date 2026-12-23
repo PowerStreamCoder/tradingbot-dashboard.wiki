@@ -1,6 +1,6 @@
 # 🔒 Security, Secret Manager & Access Codes
 
-Updated 9 Dec 2026. The November edition described a daily date passcode as the primary login — that is **no longer true in production**.
+Updated 23 Dec 2026 (security-audit tranche 1 promoted to `main`: bot-control transport moved to Direct VPC egress, dashboard live-state GETs now require auth, legacy reset-bot retired). The November edition described a daily date passcode as the primary login — that is **no longer true in production**.
 
 ---
 
@@ -35,7 +35,8 @@ graph TD
 - Middleware accepts `X-API-Key` matching `BOT_CONTROL_API_KEY` (constant-time) for API access, and forwards it to the VM.
 - **Exception:** Tier-2 sentinel decisions (`POST .../thesis-advisory/decision`) require a **browser session** — an API key alone is deliberately insufficient, because they can trigger position exits.
 - Machine-writer endpoints (`bot-overview/update`, `trade-history/add`, …) are **no longer exempt**: session or `X-API-Key` required — **except** `POST /api/logs/update`, which remains deliberately exempt (`MACHINE_WRITE_PATHS`) because the bot's log client holds no session.
-- VM Bot Control API: fail-closed `401` when `BOT_CONTROL_API_KEY` is unset in prod; accepts `X-API-Key` or `Authorization: Bearer`. (Test bypass exists only under pytest/Flask TESTING.)
+- **Live-state GETs are no longer exempt either (23 Dec 2026):** `/api/bot-configs`, `/api/bot-params*`, `/api/historical-bars/`, `/api/logs`, `/api/option-events/`, `/api/bot-control/current-profile` and both `verify-flatness` routes require a session or the machine key — unauthenticated callers previously got live positions and could trigger IB Gateway queries through the deputy. All dashboard UI callers are post-auth, so nothing user-visible changed.
+- VM Bot Control API: fail-closed `401` when `BOT_CONTROL_API_KEY` is unset in prod; accepts `X-API-Key` or `Authorization: Bearer`. (Test bypass exists only under pytest/Flask TESTING.) Since 23 Dec 2026 it is reachable **only over the VPC internal IP** (Direct VPC egress, `private-ranges-only`); the public `tcp:8080` firewall rule was deleted and the shared key rotated. Legacy `POST /reset-bot/<bot>` is **retired (410)** — use `reset-override`/`enable`/`disable`; provisioning is paper-only (live requires the `/promote` gates).
 
 ### Hardening (#175, `security_hardening.py`)
 Explicit CORS origin allow-list (wildcard rejected; credentials enabled only for listed origins), OpenAPI/Swagger/ReDoc **disabled in production**, ticker/document/month validators and text cleaning (control-char strip, 2000-char bound) at handlers. Firebase Auth was explicitly scoped out (#174).
@@ -82,6 +83,8 @@ gcloud run services update trading-dashboard \
   --region=us-central1 --project=project-dfe26779-9849-4c97-9b6 \
   --update-env-vars=BOT_CONTROL_API_URL=http://<vm-internal-ip>:8080
 ```
+
+`BOT_CONTROL_API_URL` is the VM's **internal** IP (currently `10.128.0.4` — DHCP-assigned; update this env var if the VM is recreated). The dashboard rejects cleartext `http` to public addresses, and the deploy workflow pins `--network default --subnet default --vpc-egress private-ranges-only` so deploys cannot silently drop the VPC attachment.
 
 ---
 

@@ -101,6 +101,7 @@ gcloud run deploy trading-dashboard \
   --project project-dfe26779-9849-4c97-9b6 \
   --platform managed --allow-unauthenticated \
   --memory 512Mi --cpu 1 --min-instances 0 --max-instances 10 --timeout 300 \
+  --network default --subnet default --vpc-egress private-ranges-only \
   --service-account trading-dashboard-sa@project-dfe26779-9849-4c97-9b6.iam.gserviceaccount.com \
   --update-secrets=BOT_CONTROL_API_KEY=BOT_CONTROL_API_KEY:latest,DASHBOARD_ACCESS_SECRET=DASHBOARD_ACCESS_SECRET:latest \
   --update-env-vars=BOT_CONTROL_API_URL=http://<vm-internal-ip>:8080,NEWSAPI_KEY=...,FINNHUB_API_KEY=...

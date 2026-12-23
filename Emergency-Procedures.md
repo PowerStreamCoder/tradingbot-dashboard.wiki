@@ -117,6 +117,8 @@ curl -X POST "https://trading-dashboard-w2n5czslna-uc.a.run.app/api/bot-control/
 
 ### Alternative: global manager stop via the VM Bot Control API
 ```bash
+# Run ON the VM itself (or from any VPC host): since 2026-12-23 tcp:8080 has
+# no public ingress — the internal IP is unreachable from the internet.
 curl -X POST "http://<vm-internal-ip>:8080/stop-bots" \
   -H "X-API-Key: $BOT_CONTROL_API_KEY"
 ```
