@@ -80,6 +80,7 @@ flowchart TD
 - **Covered Call Posture & Expiration**: CC eligibility/strike are runtime-derived per regime×mode (**1-DTE tenor fleet-wide since 2026-12-12**; offsets clamped 0.1–8%) — there are no operator delta/roll knobs to check. Default posture is hold-to-expiry/assignment: ordinary stock exits defer to call expiry (no buy-to-close), so expect positions carrying an open call to sit until expiry (≤ ~1 trading day) unless a risk stop or a negative combined-profit check fires; verify premium and mark confidence (`LIVE` vs `STALE`/`MODEL`) on the tile instead of chasing deltas. Collars/PMCC are **disabled pending IBKR Level 2/3** (bots PR #820; account holds Level 1 only).
 - **Adaptive Parameter Drift**: On `/governance-review`, check that closed-loop adjustments remain well within the $\pm35\%$ safety threshold. If an agent is aggressively tightening stops due to localized noise, review the adaptive log.
 - **API Latency & Firestore Quotas**: Ensure header latency pill stays green (<2s).
+- **Forecast shadow telemetry (from 25 Dec 2026 deploy, bots #873):** on OE-live bots, startup logs should show `Market forecast mode=shadow model=mf-v1-cde0f4ef status=unapproved` and new candidates should carry `features.market_forecast`. Shadow only — no action unless coverage collapses (<90%) or repeated `[FORECAST]` warnings appear; see the operator runbook's #873 section. Do not switch any bot to `advisory`/`live` (artifact is gate-unapproved, finding F21).
 
 ---
 

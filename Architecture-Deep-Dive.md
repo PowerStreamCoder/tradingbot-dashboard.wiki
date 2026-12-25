@@ -103,7 +103,7 @@ There is **no single dedup helper** and **no `forceUpdate` flag** anywhere in th
 
 ## 🤖 The Agents Behind the Telemetry
 
-Dashboard pages above describe surfaces; the decisions behind them come from the engine's agent roster — **AgentOrchestrator**, **AdaptiveEntry/PnL/CoveredCall agents**, **MLExitArbitrator**, the shadow **OpportunityEngine/Allocator**, **AdaptiveFeedbackEngine**, plus offline **LearningEngine** and **TradeLogAuditor**. Roles, contracts, intents, hard clamps, and per-agent observability: [[Agents-in-the-Engine]].
+Dashboard pages above describe surfaces; the decisions behind them come from the engine's agent roster — **AgentOrchestrator**, **AdaptiveEntry/PnL/CoveredCall agents**, **MLExitArbitrator**, the **OpportunityEngine/Allocator** (live on 6 canaries since 22 Dec 2026), the shadow-telemetry **MarketForecastAgent** (#854/#873, no decision authority), **AdaptiveFeedbackEngine**, plus offline **LearningEngine** and **TradeLogAuditor**. Roles, contracts, intents, hard clamps, and per-agent observability: [[Agents-in-the-Engine]].
 
 ## ☁️ Serverless Cloud Run Optimization
 

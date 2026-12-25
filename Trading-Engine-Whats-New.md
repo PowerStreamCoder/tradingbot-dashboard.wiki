@@ -1,4 +1,4 @@
-# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 23 Dec 2026)
+# 🆕 Trading Engine — What Changed (19 Nov → 9 Dec 2026 · updated 25 Dec 2026)
 
 > [!IMPORTANT]
 > This page is the delta between the wiki as originally written (19–30 Nov 2026) and the
@@ -7,6 +7,12 @@
 > behaviour in operator terms.
 
 ---
+
+## 0c. Update — 25 Dec 2026 (bots #854/#873, promotion PR #874)
+
+- **🔮 Market forecast investigated — no edge; shadow measurement started (bots #854/#873):** a pooled triple-barrier forecaster over 26k hourly rows failed **every** promotion gate across base/extended/relative/sibling/macro feature sets (AUC 0.481–0.488, PF < 1 net of costs; sibling/VIX history harvested for the re-run, same verdict — finding F21 in the docs register). `MarketForecastAgent` shipped wired into the Opportunity Engine but **default-off with unapproved artifacts**; the six OE-live paper bots now pin it in `shadow` mode (telemetry in `opportunity_candidates.features.market_forecast`) for a pre-registered live-data test — single analysis at N ≥ 400 resolved candidates and ≥ 8 weeks. It cannot affect orders in shadow.
+- **🌐 CrossMarket siblings live (bots #854 Phase 2):** sibling quotes are now populated in production by a throttled IBKR fetcher (stale-while-revalidate, fail-open `NEUTRAL`) instead of constant `NEUTRAL`; alignment remains telemetry/context with no decision consumer yet.
+- **🔧 SPY direct config loads fixed (bots PR #874):** symbol-only `load_trading_config`/`load_bot_config` now fall back to the `bots.json` manifest strategy (SPY → `daily_swing`) instead of defaulting to `sma_crossover` validation; explicit selections still fail loud. Shipped to the fleet with the next daily deploy after the 25 Dec promotion.
 
 ## 0b. Update — 21–23 Dec 2026 (bots PRs #819–#842, dashboard #246/#248, services #103/#105/#109, tools #275/#277/#279/#280)
 

@@ -52,7 +52,7 @@ flowchart LR
 | **`entries`** | entry handler | 🆕 **Every entry-leg order id** recorded here (#642), incl. broker-adopted legs (`entry_source=broker_adoption`). Carries `entry_metadata.point_in_time_features`, `signalId`, `thesis`, `code_sha`, `config_sha`. |
 | **`entry_decisions`** | dashboard client in bots | 🆕 Per-gate ALLOWED/BLOCKED funnel verdicts (feeds agent-efficiency + ontology checks). Distinct from `entries`. |
 | **`bars_2min`** | `engine_host.py` (`_persist_2min_bar`) | Sub-hourly execution bars (historical name; live fleet writes 5-min / `bar_size_seconds=300` since bots#834) for auditor Q7 MFE/MAE review (≥30d retention). |
-| **`opportunity_candidates`** | opportunity engine | Candidates (`features.entry_quality_*`, one `signal_id` per episode); Phase 3 live on 6 canaries since 22 Dec 2026 (QQQ off). |
+| **`opportunity_candidates`** | opportunity engine | Candidates (`features.entry_quality_*`, one `signal_id` per episode); Phase 3 live on 6 canaries since 22 Dec 2026 (QQQ off). Since 25 Dec 2026 deploy, six OE-live bots also stamp `features.market_forecast` (shadow telemetry, #873): `signal_id`, `p_up`, `expected_r`, `expected_atr_ratio`, `uncertainty`, `regime`, `model_version` (`mf-v1-cde0f4ef`, unapproved), `approved=false` — measurement only, never an order input. |
 | **`opportunity_allocations`** | opportunity allocator | 🆕 Shadow allocation verdicts (caps/budget reasons). |
 | **`opportunity_auto_paper_executions`** | Phase-3a path | Paper-label executions (internal path, default-off). |
 | **`option_events`** | options manager | CC/collar/PMCC lifecycle; `option_mtm_basis ∈ {BROKER_MID, STALE_BROKER_MID, BLACK_SCHOLES, INTRINSIC_FALLBACK, UNAVAILABLE}` → display confidence `LIVE\|STALE\|MODEL\|UNMARKED` (stale after 300s). Since 21–22 Dec 2026: `option_buyback` persists `execution_mode`/`attempted_limits`/`quote_mid`/`quote_ask`/`slippage_bps` and `RECONCILED_ABSENT`; `option_buyback_market_fallback` stamps `fallback_reason` (`NO_QUOTE`\|`LIMITS_FAILED`); `option_mtm_stale` handler registered. |
@@ -128,7 +128,10 @@ flowchart LR
   "signal_id": "…", "thesis": "trend_continuation", "shadow_only": false,
   "order_placed": false,
   "features": { "entry_quality_band": "base", "entry_quality_rvol_floor": 0.6,
-                "entry_quality_min_confidence": 0.55 }
+                "entry_quality_min_confidence": 0.55,
+                "market_forecast": { "signal_id": "…", "p_up": 0.52, "expected_r": 0.1,
+                  "expected_atr_ratio": 1.0, "uncertainty": 0.96, "regime": "NEUTRAL",
+                  "model_version": "mf-v1-cde0f4ef", "mode": "shadow", "approved": false } }
 }
 ```
 
